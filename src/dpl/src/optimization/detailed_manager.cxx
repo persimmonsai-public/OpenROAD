@@ -3053,6 +3053,7 @@ void DetailedMgr::paintInGrid(Node* node)
   const auto orientation
       = grid_->getSiteOrientation(grid_x, grid_y, site).value();
   grid_->paintPixel(node, grid_x, grid_y);
-  node->adjustCurrOrient(orientation);
+  node->adjustCurrOrient(
+      grid_->placedOrient(node, grid_x, grid_y, orientation));
 }
 }  // namespace dpl

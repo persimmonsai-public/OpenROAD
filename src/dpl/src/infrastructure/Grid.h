@@ -87,6 +87,27 @@ class Grid
   void setCore(const odb::Rect& core) { core_ = core; }
   // When set, getSiteOrientation also matches a site by name and then by
   // dimensions if the exact site object is not on the row.
+  // Orientation a cell takes when it is placed at a site: the row's
+  // orientation, unless the placement DRC engine has installed a resolver
+  // (pin rules, where the mirror about the y axis decides which sites are
+  // legal).
+  using OrientResolver
+      = std::function<odb::dbOrientType(const Node*,
+                                        GridX,
+                                        GridY,
+                                        const odb::dbOrientType&)>;
+  void setOrientResolver(OrientResolver resolver)
+  {
+    orient_resolver_ = std::move(resolver);
+  }
+  odb::dbOrientType placedOrient(const Node* cell,
+                                 GridX x,
+                                 GridY y,
+                                 const odb::dbOrientType& row_orient) const
+  {
+    return orient_resolver_ ? orient_resolver_(cell, x, y, row_orient)
+                            : row_orient;
+  }
   void setMatchSitesByGeometry(bool enable)
   {
     match_sites_by_geometry_ = enable;
@@ -261,6 +282,7 @@ class Grid
   bool has_hybrid_rows_ = false;
   odb::Rect core_;
   bool match_sites_by_geometry_{false};
+  OrientResolver orient_resolver_;
 
   std::optional<DbuY> uniform_row_height_;  // unset if hybrid
   DbuX site_width_{0};

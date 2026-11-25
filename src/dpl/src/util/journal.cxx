@@ -26,7 +26,8 @@ void paintInGrid(Grid* grid, Node* node)
   const auto orientation
       = grid->getSiteOrientation(grid_x, grid_y, site).value();
   grid->paintPixel(node, grid_x, grid_y);
-  node->adjustCurrOrient(orientation);
+  node->adjustCurrOrient(
+      grid->placedOrient(node, grid_x, grid_y, orientation));
 }
 
 };  // namespace

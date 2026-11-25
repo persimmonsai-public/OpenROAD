@@ -86,6 +86,13 @@ class PlacementDRC
   void initPinRules(odb::dbBlock* block, bool track_align, bool pin_access);
   void clearPinRules();
   bool hasPinRules() const { return pin_rules_ != nullptr; }
+  // Set while a legalizer runs: with pin rules the legalizer then chooses
+  // the mirror about the y axis of each cell (see placedOrient).
+  void setAutoMirror(bool enable) { auto_mirror_ = enable; }
+  odb::dbOrientType placedOrient(const Node* cell,
+                                 GridX x,
+                                 GridY y,
+                                 const odb::dbOrientType& row_orient) const;
   bool checkTrackAlign(const Node* cell) const;
   bool checkTrackAlign(const Node* cell,
                        GridX x,
@@ -109,14 +116,14 @@ class PlacementDRC
   bool checkDRC(const Node* cell,
                 GridX x,
                 GridY y,
-                const odb::dbOrientType& orient) const;
+                const odb::dbOrientType& given_orient) const;
 
   // Count the number of DRC check categories that fail (0-7)
   int countDRCViolations(const Node* cell) const;
   int countDRCViolations(const Node* cell,
                          GridX x,
                          GridY y,
-                         const odb::dbOrientType& orient,
+                         const odb::dbOrientType& given_orient,
                          bool include_fixed_supply_vias = true) const;
 
   int getEdgeTypeIdx(const std::string& edge_type) const;
@@ -139,6 +146,7 @@ class PlacementDRC
   std::unique_ptr<FixedSupplyVias> fixed_supply_vias_;
   std::unique_ptr<PinRules> pin_rules_;
   std::string pin_rules_last_logged_;
+  bool auto_mirror_{false};
 
   // Precise power-grid mode state.
   static constexpr int kMaxPgLevel = 8;  // routing levels kept in a uint8_t

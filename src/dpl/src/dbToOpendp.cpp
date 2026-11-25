@@ -214,6 +214,10 @@ void Opendp::importClear()
 
 void Opendp::initPlacementDRC()
 {
+  // A resolver installed by the previous engine's pin rules points into it.
+  if (grid_) {
+    grid_->setOrientResolver(nullptr);
+  }
   drc_engine_ = std::make_unique<PlacementDRC>(logger_,
                                                grid_.get(),
                                                db_->getTech(),

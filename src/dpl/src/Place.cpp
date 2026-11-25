@@ -1458,7 +1458,8 @@ void Opendp::placeCell(Node* cell, const GridX x, const GridY y)
   grid_->paintPixel(cell);
   cell->setPlaced(true);
   odb::dbSite* site = cell->getDbInst()->getMaster()->getSite();
-  cell->setOrient(grid_->getSiteOrientation(x, y, site).value());
+  cell->setOrient(grid_->placedOrient(
+      cell, x, y, grid_->getSiteOrientation(x, y, site).value()));
   if (journal_) {
     MoveCellAction action(cell,
                           original_x,

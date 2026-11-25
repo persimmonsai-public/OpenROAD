@@ -21,7 +21,7 @@ COMPONENTS 16 ;
     - m2 PRM1 + PLACED ( 2100 0 ) N ;
     - m3 PRM1 + PLACED ( 3450 1000 ) FS ;
     - m4 PRM1 + PLACED ( 5100 1000 ) FS ;
-    - o0 PRODD3 + PLACED ( 6600 3000 ) FS ;
+    - o0 PRODD3 + PLACED ( 7050 3000 ) S ;
     - p0 PRPIN2 + PLACED ( 300 1000 ) FS ;
     - p1 PRPIN2 + PLACED ( 2100 2000 ) N ;
     - p2 PRPIN2 + PLACED ( 3300 2000 ) N ;

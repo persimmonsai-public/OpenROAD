@@ -234,7 +234,13 @@ void NegotiationLegalizer::legalize()
       auto orient
           = dplGrid->getSiteOrientation(GridX{cell.x}, GridY{cell.y}, site);
       if (orient.has_value()) {
-        cell.db_inst->setOrient(orient.value());
+        cell.db_inst->setOrient(
+            cell.node != nullptr
+                ? dplGrid->placedOrient(cell.node,
+                                        GridX{cell.x},
+                                        GridY{cell.y},
+                                        orient.value())
+                : orient.value());
       }
     }
   }
@@ -359,7 +365,8 @@ void NegotiationLegalizer::commitNegotiationPosToDpl()
       auto orient = opendp_->grid_->getSiteOrientation(
           GridX{cell.x}, GridY{cell.y}, site);
       if (orient.has_value()) {
-        cell.node->setOrient(orient.value());
+        cell.node->setOrient(opendp_->grid_->placedOrient(
+            cell.node, GridX{cell.x}, GridY{cell.y}, orient.value()));
       }
     }
   }
@@ -803,7 +810,8 @@ void NegotiationLegalizer::syncCellToDplGrid(int cell_idx)
     auto orient = opendp_->grid_->getSiteOrientation(
         GridX{neg_cell.x}, GridY{neg_cell.y}, site);
     if (orient.has_value()) {
-      node->setOrient(orient.value());
+      node->setOrient(opendp_->grid_->placedOrient(
+          node, GridX{neg_cell.x}, GridY{neg_cell.y}, orient.value()));
     }
   }
 
@@ -865,7 +873,8 @@ void NegotiationLegalizer::syncAllCellsToDplGrid()
       auto orient = opendp_->grid_->getSiteOrientation(
           GridX{neg_cell.x}, GridY{neg_cell.y}, site);
       if (orient.has_value()) {
-        node->setOrient(orient.value());
+        node->setOrient(opendp_->grid_->placedOrient(
+            node, GridX{neg_cell.x}, GridY{neg_cell.y}, orient.value()));
       }
     }
     opendp_->grid_->paintPixel(node, GridX{neg_cell.x}, GridY{neg_cell.y});

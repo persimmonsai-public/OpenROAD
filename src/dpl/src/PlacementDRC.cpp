@@ -889,6 +889,14 @@ class PlacementDRC::PinRules
                       GridX x,
                       GridY y,
                       const odb::dbOrientType& orient) const;
+  // The orientation a legalizer gives the cell at this site: the row's
+  // orientation in the instance's present mirror state if the rules pass
+  // with it, else in the other mirror state if they pass with that.
+  odb::dbOrientType resolveOrient(const Node* cell,
+                                  GridX x,
+                                  GridY y,
+                                  const odb::dbOrientType& row_orient) const;
+  bool isConstrained(const Node* cell) const;
 
  private:
   using StrapTree
@@ -914,6 +922,7 @@ class PlacementDRC::PinRules
     // Via columns, [orientation][phase].
     std::array<std::vector<AccessEntry>, kPinRuleOrients> access;
     bool has_access = false;
+    bool constrained = false;
   };
   struct Placed
   {
@@ -935,6 +944,8 @@ class PlacementDRC::PinRules
               GridY y,
               const odb::dbOrientType& orient,
               Placed& placed) const;
+  bool trackOk(const Placed& placed) const;
+  bool accessOk(const Placed& placed) const;
 
   Grid* grid_;
   bool track_align_;
@@ -1219,6 +1230,8 @@ void PlacementDRC::PinRules::addMaster(odb::dbMaster* master)
   if (pin_access_) {
     addAccessColumns(master, rules);
   }
+  rules.constrained = !rules.columns2[0].empty() || !rules.columns2[1].empty()
+                      || rules.has_access;
 }
 
 // Track alignment: the centres of the signal pin shapes on the track layer
@@ -1531,30 +1544,18 @@ bool PlacementDRC::PinRules::locate(const Node* cell,
   return true;
 }
 
-bool PlacementDRC::PinRules::checkTrackAlign(
-    const Node* cell,
-    const GridX x,
-    const GridY y,
-    const odb::dbOrientType& orient) const
+bool PlacementDRC::PinRules::trackOk(const Placed& placed) const
 {
-  Placed placed;
-  if (!track_align_ || !locate(cell, x, y, orient, placed)) {
-    return true;
-  }
-  return columnsOnTrack(
-      placed.rules->columns2[pinRuleMirrored(placed.orient_index) ? 1 : 0],
-      placed.left);
+  return !track_align_
+         || columnsOnTrack(
+             placed.rules
+                 ->columns2[pinRuleMirrored(placed.orient_index) ? 1 : 0],
+             placed.left);
 }
 
-bool PlacementDRC::PinRules::checkPinAccess(
-    const Node* cell,
-    const GridX x,
-    const GridY y,
-    const odb::dbOrientType& orient) const
+bool PlacementDRC::PinRules::accessOk(const Placed& placed) const
 {
-  Placed placed;
-  if (!pin_access_ || !locate(cell, x, y, orient, placed)
-      || !placed.rules->has_access) {
+  if (!pin_access_ || !placed.rules->has_access) {
     return true;
   }
   const int phase = positiveMod(
@@ -1596,6 +1597,65 @@ bool PlacementDRC::PinRules::checkPinAccess(
   return true;
 }
 
+bool PlacementDRC::PinRules::checkTrackAlign(
+    const Node* cell,
+    const GridX x,
+    const GridY y,
+    const odb::dbOrientType& orient) const
+{
+  Placed placed;
+  return !track_align_ || !locate(cell, x, y, orient, placed)
+         || trackOk(placed);
+}
+
+bool PlacementDRC::PinRules::checkPinAccess(
+    const Node* cell,
+    const GridX x,
+    const GridY y,
+    const odb::dbOrientType& orient) const
+{
+  Placed placed;
+  return !pin_access_ || !locate(cell, x, y, orient, placed)
+         || accessOk(placed);
+}
+
+bool PlacementDRC::PinRules::isConstrained(const Node* cell) const
+{
+  odb::dbInst* inst = cell->getDbInst();
+  if (inst == nullptr || cell->isFixed()) {
+    return false;
+  }
+  auto it = masters_.find(inst->getMaster());
+  return it != masters_.end() && it->second.constrained;
+}
+
+odb::dbOrientType PlacementDRC::PinRules::resolveOrient(
+    const Node* cell,
+    const GridX x,
+    const GridY y,
+    const odb::dbOrientType& row_orient) const
+{
+  Placed placed;
+  if (!locate(cell, x, y, row_orient, placed) || !placed.rules->constrained) {
+    return row_orient;
+  }
+  odb::dbInst* inst = cell->getDbInst();
+  const int row_index = placed.orient_index & 1;  // R0 or MX
+  const bool current = pinRuleMirrored(pinRuleOrientIndex(inst->getOrient()));
+  const bool can_mirror = inst->getMaster()->getSymmetryY();
+  for (const bool mirrored : {current, !current}) {
+    if (mirrored && !current && !can_mirror) {
+      continue;
+    }
+    placed.orient_index = row_index + (mirrored ? 2 : 0);
+    if (trackOk(placed) && accessOk(placed)) {
+      return {kPinRuleOrient[placed.orient_index]};
+    }
+  }
+  // No mirror state passes here: the site is illegal, keep the present one.
+  return {kPinRuleOrient[row_index + (current ? 2 : 0)]};
+}
+
 void PlacementDRC::initPinRules(odb::dbBlock* block,
                                 const bool track_align,
                                 const bool pin_access)
@@ -1610,11 +1670,40 @@ void PlacementDRC::initPinRules(odb::dbBlock* block,
     logger_->info(DPL, 1311, "Pin rules:{}", summary);
     pin_rules_last_logged_ = summary;
   }
+  grid_->setOrientResolver([this](const Node* cell,
+                                  const GridX x,
+                                  const GridY y,
+                                  const odb::dbOrientType& row_orient) {
+    return placedOrient(cell, x, y, row_orient);
+  });
 }
 
 void PlacementDRC::clearPinRules()
 {
   pin_rules_.reset();
+  grid_->setOrientResolver(nullptr);
+}
+
+// With pin rules the mirror about the y axis decides which sites are legal.
+// A legalizer (auto mirror) takes the mirror state the rules pass with; any
+// other move keeps the cell's mirror state. Masters without columns get the
+// row orientation, as without the rules.
+odb::dbOrientType PlacementDRC::placedOrient(
+    const Node* cell,
+    const GridX x,
+    const GridY y,
+    const odb::dbOrientType& row_orient) const
+{
+  if (pin_rules_ == nullptr) {
+    return row_orient;
+  }
+  if (auto_mirror_) {
+    return pin_rules_->resolveOrient(cell, x, y, row_orient);
+  }
+  if (!pin_rules_->isConstrained(cell)) {
+    return row_orient;
+  }
+  return candidateOrient(cell->getOrient(), row_orient);
 }
 
 bool PlacementDRC::checkTrackAlign(const Node* cell) const
@@ -2142,8 +2231,11 @@ bool PlacementDRC::checkDRC(const Node* cell) const
 bool PlacementDRC::checkDRC(const Node* cell,
                             const GridX x,
                             const GridY y,
-                            const odb::dbOrientType& orient) const
+                            const odb::dbOrientType& given_orient) const
 {
+  // A legalizer with pin rules chooses the mirror state itself.
+  const odb::dbOrientType orient
+      = auto_mirror_ ? placedOrient(cell, x, y, given_orient) : given_orient;
   if (!logger_->debugCheck(DPL, "checkDRC", 1)) {
     // Fast path: bail on the first failing check, cheapest first.
     return checkBlockedLayers(cell, x, y, orient) && checkOneSiteGap(cell, x, y)
@@ -2196,9 +2288,11 @@ int PlacementDRC::countDRCViolations(const Node* cell) const
 int PlacementDRC::countDRCViolations(const Node* cell,
                                      const GridX x,
                                      const GridY y,
-                                     const odb::dbOrientType& orient,
+                                     const odb::dbOrientType& given_orient,
                                      const bool include_fixed_supply_vias) const
 {
+  const odb::dbOrientType orient
+      = auto_mirror_ ? placedOrient(cell, x, y, given_orient) : given_orient;
   int count = 0;
   if (!checkEdgeSpacing(cell, x, y, orient)) {
     ++count;

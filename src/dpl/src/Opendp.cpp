@@ -145,6 +145,17 @@ void Opendp::detailedPlacement(const int max_displacement_x,
   quiet_ = quiet;
   importDb();
   adjustNodesOrient();
+  // With pin rules a legalizer chooses each cell's mirror about the y axis
+  // itself; every other command checks the orientation a cell has.
+  struct AutoMirror
+  {
+    explicit AutoMirror(PlacementDRC* drc) : drc_(drc)
+    {
+      drc_->setAutoMirror(true);
+    }
+    ~AutoMirror() { drc_->setAutoMirror(false); }
+    PlacementDRC* drc_;
+  } auto_mirror(drc_engine_.get());
   pdn_aware_block_observer_.reset();
   pdn_aware_ = pdn_aware;
   pdn_aware_block_ = block_;

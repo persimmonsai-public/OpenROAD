@@ -11,7 +11,7 @@ ROW ROW_3 prcore 0 3000 FS DO 60 BY 1 STEP 150 0 ;
 TRACKS X 50 DO 90 STEP 100 LAYER M2 ;
 TRACKS Y 50 DO 40 STEP 100 LAYER M1 ;
 TRACKS Y 50 DO 40 STEP 100 LAYER M3 ;
-COMPONENTS 20 ;
+COMPONENTS 22 ;
     - p0 PRPIN2 + PLACED ( 160 20 ) N ;
     - p1 PRPIN2 + PLACED ( 470 0 ) N ;
     - p2 PRPIN2 + PLACED ( 1040 1010 ) FS ;
@@ -32,8 +32,10 @@ COMPONENTS 20 ;
     - h1 PRSHORT2 + PLACED ( 7500 2000 ) N ;
     - p4 PRPIN2 + PLACED ( 7950 3000 ) FS ;
     - p5 PRPIN2 + PLACED ( 8250 3000 ) FS ;
+    - o4 PRODD3 + PLACED ( 4050 0 ) FN ;
+    - o5 PRODD3 + PLACED ( 4800 0 ) FN ;
 END COMPONENTS
-NETS 19 ;
+NETS 21 ;
     - n0 ( p0 Y ) ( p1 A ) ;
     - n1 ( p1 Y ) ( p2 A ) ;
     - n2 ( p2 Y ) ( p3 A ) ;
@@ -53,5 +55,7 @@ NETS 19 ;
     - n16 ( h0 Y ) ( h1 A ) ;
     - n17 ( h1 Y ) ( p4 A ) ;
     - n18 ( p4 Y ) ( p5 A ) ;
+    - n19 ( p5 Y ) ( o4 A ) ;
+    - n20 ( o4 Y ) ( o5 A ) ;
 END NETS
 END DESIGN
