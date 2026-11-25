@@ -165,6 +165,10 @@ class Opendp
   // the layer above (sticky once enabled; DPL_PIN_ACCESS=1 also enables it).
   void setPinAccess(bool enable) { pin_access_ = enable; }
   bool isPinAccess() const;
+  // DPL_PIN_ACCESS=strict: also reject a site where such a pin has no via
+  // column at all (for example a pin too short for the pad at that track
+  // phase), whatever is above it.
+  bool isPinAccessStrict() const;
   // Opt-in extra recovery steps in the negotiation legalizer (sticky once
   // enabled; the environment variable DPL_EXTENDED_RECOVERY=1 also enables
   // it).

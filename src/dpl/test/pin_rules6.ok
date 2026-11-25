@@ -23,13 +23,13 @@ Total Placement Failures:          0
 Detailed Placement Analysis
 ---------------------------------
 legalizer            diamond search
-total moves                  16
-total displacement          3.0 u
+total moves                  15
+total displacement          2.5 u
 average displacement        0.2 u
 max displacement            0.3 u
 original HPWL              32.2 u
-legalized HPWL             33.0 u
-delta HPWL                    3 %
+legalized HPWL             32.7 u
+delta HPWL                    2 %
 
 [INFO DPL-1310] Precise power-grid check: 5 special-wire shapes, 5 masters. M2 (5 shapes, spacing 30)
 [INFO DPL-1311] Pin rules: Track alignment on M2: 3 masters with columns (1 with narrow obstruction strips), 0 keep their pin columns only, 0 not alignable. Pin access through PRVIA12: 5 masters, 7 pins checked, 1 pins without a column at any site not checked, 5 special-wire shapes on M2 (spacing 30).

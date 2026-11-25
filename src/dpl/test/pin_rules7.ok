@@ -9,7 +9,7 @@
 [INFO DPL-0009] Utilization: 13.8%
 [INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
 [INFO DPL-1310] Precise power-grid check: 5 special-wire shapes, 5 masters. M2 (5 shapes, spacing 30)
-[INFO DPL-1311] Pin rules: Pin access through PRVIA12: 5 masters, 7 pins checked, 1 pins without a column at any site not checked, 5 special-wire shapes on M2 (spacing 30).
+[INFO DPL-1311] Pin rules: Pin access (strict) through PRVIA12: 5 masters, 7 pins checked, 1 pins without a column at any site not checked, 5 special-wire shapes on M2 (spacing 30).
 [INFO DPL-1102] Legalizing using negotiation legalizer.
 [INFO DPL-1103] Negotiation base search window: +/-20 sites horizontally, +/-5 rows vertically 
 	Automatic search window extension enabled.
@@ -34,5 +34,5 @@ legalized HPWL             32.4 u
 delta HPWL                    1 %
 
 [INFO DPL-1310] Precise power-grid check: 5 special-wire shapes, 5 masters. M2 (5 shapes, spacing 30)
-[INFO DPL-1311] Pin rules: Pin access through PRVIA12: 5 masters, 7 pins checked, 1 pins without a column at any site not checked, 5 special-wire shapes on M2 (spacing 30).
+[INFO DPL-1311] Pin rules: Pin access (strict) through PRVIA12: 5 masters, 7 pins checked, 1 pins without a column at any site not checked, 5 special-wire shapes on M2 (spacing 30).
 No differences found.

@@ -876,7 +876,11 @@ bool strictOverlap(const odb::Rect& a, const odb::Rect& b)
 class PlacementDRC::PinRules
 {
  public:
-  PinRules(Grid* grid, odb::dbBlock* block, bool track_align, bool pin_access);
+  PinRules(Grid* grid,
+           odb::dbBlock* block,
+           bool track_align,
+           bool pin_access,
+           bool pin_access_strict);
   bool hasTrackAlign() const { return track_align_; }
   bool hasPinAccess() const { return pin_access_; }
   const std::string& summary() const { return summary_; }
@@ -950,6 +954,8 @@ class PlacementDRC::PinRules
   Grid* grid_;
   bool track_align_;
   bool pin_access_;
+  // Also reject a site where a checked pin has no via column at all.
+  bool pin_access_strict_;
   odb::dbTechLayer* track_layer_ = nullptr;  // lowest vertical routing layer
   odb::dbTechLayer* lower_layer_ = nullptr;  // routing layer below it
   odb::dbTechLayer* cut_layer_ = nullptr;    // cut layer between the two
@@ -982,8 +988,12 @@ class PlacementDRC::PinRules
 PlacementDRC::PinRules::PinRules(Grid* grid,
                                  odb::dbBlock* block,
                                  const bool track_align,
-                                 const bool pin_access)
-    : grid_(grid), track_align_(track_align), pin_access_(pin_access)
+                                 const bool pin_access,
+                                 const bool pin_access_strict)
+    : grid_(grid),
+      track_align_(track_align),
+      pin_access_(pin_access),
+      pin_access_strict_(pin_access_strict)
 {
   const odb::Rect core = grid_->getCore();
   core_x_ = core.xMin();
@@ -1030,9 +1040,10 @@ PlacementDRC::PinRules::PinRules(Grid* grid,
   }
   if (pin_access_) {
     summary_ += fmt::format(
-        " Pin access through {}: {} masters, {} pins checked, {} pins "
+        " Pin access{} through {}: {} masters, {} pins checked, {} pins "
         "without a column at any site not checked, {} special-wire shapes "
         "on {} (spacing {}).",
+        pin_access_strict_ ? " (strict)" : "",
         via_name_,
         access_masters_,
         access_pins_,
@@ -1498,7 +1509,9 @@ void PlacementDRC::PinRules::addAccessColumns(odb::dbMaster* master,
           continue;
         }
         if (columns[o][k][p].empty()) {
-          entry.dead = true;
+          // No column at this orientation and phase: nothing a strap could
+          // take away. Only the strict mode calls the site illegal.
+          entry.dead = entry.dead || pin_access_strict_;
           continue;
         }
         for (const odb::Rect& pad : columns[o][k][p]) {
@@ -1658,10 +1671,11 @@ odb::dbOrientType PlacementDRC::PinRules::resolveOrient(
 
 void PlacementDRC::initPinRules(odb::dbBlock* block,
                                 const bool track_align,
-                                const bool pin_access)
+                                const bool pin_access,
+                                const bool pin_access_strict)
 {
-  pin_rules_
-      = std::make_unique<PinRules>(grid_, block, track_align, pin_access);
+  pin_rules_ = std::make_unique<PinRules>(
+      grid_, block, track_align, pin_access, pin_access_strict);
   const std::string& summary = pin_rules_->summary();
   if (summary != pin_rules_last_logged_) {
     for (const std::string& warning : pin_rules_->warnings()) {

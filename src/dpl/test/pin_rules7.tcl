@@ -1,8 +1,8 @@
-# Negotiation legalizer with -pin_access only (from DPL_PIN_ACCESS) over M2
-# power straps: the rule alone keeps PRSHORT2 on the sites where its pin has
-# a via column.
+# Negotiation legalizer with the via column rule only, in its strict form
+# (DPL_PIN_ACCESS=strict), over M2 power straps: the rule alone keeps
+# PRSHORT2 on the sites where its pin has a via column.
 source "helpers.tcl"
-set ::env(DPL_PIN_ACCESS) 1
+set ::env(DPL_PIN_ACCESS) strict
 read_lef pin_rules.lef
 read_def pin_rules_straps_place.def
 detailed_placement -precise_pg

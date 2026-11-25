@@ -83,7 +83,10 @@ class PlacementDRC
   // DPL_PIN_ACCESS=1). Both are tables per master, orientation and track
   // phase built by initPinRules(), which must be called after the grid is
   // built. Only movable standard cells are checked.
-  void initPinRules(odb::dbBlock* block, bool track_align, bool pin_access);
+  void initPinRules(odb::dbBlock* block,
+                    bool track_align,
+                    bool pin_access,
+                    bool pin_access_strict = false);
   void clearPinRules();
   bool hasPinRules() const { return pin_rules_ != nullptr; }
   // Set while a legalizer runs: with pin rules the legalizer then chooses
