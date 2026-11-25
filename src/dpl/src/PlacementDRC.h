@@ -77,6 +77,25 @@ class PlacementDRC
   void initPrecisePg(odb::dbBlock* block);
   void clearPrecisePg();
   bool isPrecisePg() const { return precise_pg_; }
+
+  // Pin rules (opt-in): track alignment (detailed_placement -track_align or
+  // DPL_TRACK_ALIGN=1) and via column avoidance (-pin_access or
+  // DPL_PIN_ACCESS=1). Both are tables per master, orientation and track
+  // phase built by initPinRules(), which must be called after the grid is
+  // built. Only movable standard cells are checked.
+  void initPinRules(odb::dbBlock* block, bool track_align, bool pin_access);
+  void clearPinRules();
+  bool hasPinRules() const { return pin_rules_ != nullptr; }
+  bool checkTrackAlign(const Node* cell) const;
+  bool checkTrackAlign(const Node* cell,
+                       GridX x,
+                       GridY y,
+                       const odb::dbOrientType& orient) const;
+  bool checkPinAccess(const Node* cell) const;
+  bool checkPinAccess(const Node* cell,
+                      GridX x,
+                      GridY y,
+                      const odb::dbOrientType& orient) const;
   // Check shared padding spacing conflicts
   bool checkPadding(const Node* cell) const;
   bool checkPadding(const Node* cell, GridX x, GridY y) const;
@@ -92,7 +111,7 @@ class PlacementDRC
                 GridY y,
                 const odb::dbOrientType& orient) const;
 
-  // Count the number of DRC check categories that fail (0-5)
+  // Count the number of DRC check categories that fail (0-7)
   int countDRCViolations(const Node* cell) const;
   int countDRCViolations(const Node* cell,
                          GridX x,
@@ -106,6 +125,7 @@ class PlacementDRC
 
  private:
   class FixedSupplyVias;
+  class PinRules;
 
   // Member variables
   utl::Logger* logger_{nullptr};
@@ -117,6 +137,8 @@ class PlacementDRC
                             // pairs [from_idx][to_idx]
   bool disallow_one_site_gap_{false};
   std::unique_ptr<FixedSupplyVias> fixed_supply_vias_;
+  std::unique_ptr<PinRules> pin_rules_;
+  std::string pin_rules_last_logged_;
 
   // Precise power-grid mode state.
   static constexpr int kMaxPgLevel = 8;  // routing levels kept in a uint8_t

@@ -154,6 +154,17 @@ class Opendp
   // environment variable DPL_PRECISE_PG=1 also enables it).
   void setPrecisePg(bool enable) { precise_pg_ = enable; }
   bool isPrecisePg() const;
+  // Opt-in track alignment rule: a site is legal for a cell only if its pin
+  // columns and narrow obstruction strips on the lowest vertical routing
+  // layer land on that layer's tracks (sticky once enabled; the environment
+  // variable DPL_TRACK_ALIGN=1 also enables it).
+  void setTrackAlign(bool enable) { track_align_ = enable; }
+  bool isTrackAlign() const;
+  // Opt-in via column rule: a site is legal for a cell only if each of its
+  // lower-layer signal pins keeps a via column clear of the special wires on
+  // the layer above (sticky once enabled; DPL_PIN_ACCESS=1 also enables it).
+  void setPinAccess(bool enable) { pin_access_ = enable; }
+  bool isPinAccess() const;
   // Opt-in extra recovery steps in the negotiation legalizer (sticky once
   // enabled; the environment variable DPL_EXTENDED_RECOVERY=1 also enables
   // it).
@@ -344,7 +355,9 @@ class Opendp
                     const std::vector<Node*>& placement_failures,
                     const std::vector<Node*>& edge_spacing_failures,
                     const std::vector<Node*>& blocked_layers_failures,
-                    const std::vector<Node*>& fixed_supply_via_failures);
+                    const std::vector<Node*>& fixed_supply_via_failures,
+                    const std::vector<Node*>& track_align_failures = {},
+                    const std::vector<Node*>& pin_access_failures = {});
   void writeJsonReport(const std::string& filename);
 
   void rectDist(const Node* cell,
@@ -463,6 +476,8 @@ class Opendp
   int negotiation_diamond_recoveries_ = 0;
   std::string negotiation_finish_ = "not run";
   bool precise_pg_ = false;
+  bool track_align_ = false;
+  bool pin_access_ = false;
   bool extended_recovery_ = false;
   bool match_sites_by_geometry_ = false;
 

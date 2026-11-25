@@ -78,6 +78,8 @@ class OptimizeMirroring
   // when PDN-aware placement is enabled.
   bool isFixedSupplyViasLegal(const Node* cell,
                               const odb::dbOrientType& orient) const;
+  bool isPinRulesLegal(const Node* cell,
+                       const odb::dbOrientType& orient) const;
 
   utl::Logger* logger_ = nullptr;
   odb::dbDatabase* db_ = nullptr;
@@ -94,6 +96,7 @@ class OptimizeMirroring
   // Candidates rejected because mirroring would short a pin to power
   // via metal.
   int blocked_layers_reject_count_ = 0;
+  int pin_rules_reject_count_ = 0;
 
   // Net bounding box size on nets with more instance terminals
   // than this are ignored.

@@ -70,6 +70,7 @@ void OptimizeMirroring::run()
 {
   edge_spacing_reject_count_ = 0;
   blocked_layers_reject_count_ = 0;
+  pin_rules_reject_count_ = 0;
   findNetBoxes();
 
   NetBoxes sorted_boxes;
@@ -124,6 +125,13 @@ void OptimizeMirroring::run()
                   "Skipped {} instances that would short pins to power via "
                   "metal when mirrored",
                   blocked_layers_reject_count_);
+  }
+  if (pin_rules_reject_count_ > 0) {
+    logger_->info(DPL,
+                  1315,
+                  "Skipped {} instances that would violate the track "
+                  "alignment or pin access rules when mirrored",
+                  pin_rules_reject_count_);
   }
 }
 
@@ -221,6 +229,16 @@ int OptimizeMirroring::mirrorCandidates(
                  "opt_mirror",
                  1,
                  "reject {} fixed supply vias",
+                 inst->getConstName());
+      continue;
+    }
+    if (!isPinRulesLegal(cell, orient_my)) {
+      pin_rules_reject_count_++;
+      debugPrint(logger_,
+                 DPL,
+                 "opt_mirror",
+                 1,
+                 "reject {} pin rules",
                  inst->getConstName());
       continue;
     }
@@ -343,6 +361,15 @@ bool OptimizeMirroring::isFixedSupplyViasLegal(
 {
   return drc_engine_->checkFixedSupplyVias(
       cell, grid_->gridX(cell), grid_->gridRoundY(cell), orient);
+}
+
+bool OptimizeMirroring::isPinRulesLegal(const Node* cell,
+                                        const odb::dbOrientType& orient) const
+{
+  const GridX x = grid_->gridX(cell);
+  const GridY y = grid_->gridRoundY(cell);
+  return drc_engine_->checkTrackAlign(cell, x, y, orient)
+         && drc_engine_->checkPinAccess(cell, x, y, orient);
 }
 
 }  // namespace dpl

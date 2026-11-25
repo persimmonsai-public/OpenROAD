@@ -14,6 +14,8 @@ sta::define_cmd_args "detailed_placement" { \
                            [-disable_window_extension] \
                            [-quiet] \
                            [-precise_pg] \
+                           [-track_align] \
+                           [-pin_access] \
                            [-extended_recovery] \
                            [-match_sites_by_geometry]}
 
@@ -23,6 +25,7 @@ proc detailed_placement { args } {
           -site_search_window -row_search_window -drc_penalty} \
     flags {-disallow_one_site_gaps -incremental -use_diamond_legalizer -pdn_aware \
            -disable_window_extension -quiet -precise_pg \
+           -track_align -pin_access \
            -extended_recovery -match_sites_by_geometry}
 
   if { [info exists keys(-max_displacement)] } {
@@ -76,6 +79,12 @@ proc detailed_placement { args } {
 
   if { [info exists flags(-precise_pg)] } {
     dpl::set_precise_pg_cmd 1
+  }
+  if { [info exists flags(-track_align)] } {
+    dpl::set_track_align_cmd 1
+  }
+  if { [info exists flags(-pin_access)] } {
+    dpl::set_pin_access_cmd 1
   }
   if { [info exists flags(-extended_recovery)] } {
     dpl::set_extended_recovery_cmd 1
@@ -180,7 +189,9 @@ sta::define_cmd_args "check_placement" {[-verbose] \
                                         [-fixed] \
                                         [-placeable] \
                                         [-report_file_name file_name] \
-                                        [-precise_pg]}
+                                        [-precise_pg] \
+                                        [-track_align] \
+                                        [-pin_access]}
 
 proc check_placement { args } {
   if { [ord::get_db_block] == "NULL" } {
@@ -188,7 +199,9 @@ proc check_placement { args } {
   }
 
   sta::parse_key_args "check_placement" args \
-    keys {-report_file_name} flags {-verbose -disallow_one_site_gaps -fixed -placeable -precise_pg}
+    keys {-report_file_name} \
+    flags {-verbose -disallow_one_site_gaps -fixed -placeable -precise_pg \
+           -track_align -pin_access}
   set verbose [info exists flags(-verbose)]
   set check_fixed [info exists flags(-fixed)]
   set check_placeable [info exists flags(-placeable)]
@@ -207,6 +220,12 @@ proc check_placement { args } {
   }
   if { [info exists flags(-precise_pg)] } {
     dpl::set_precise_pg_cmd 1
+  }
+  if { [info exists flags(-track_align)] } {
+    dpl::set_track_align_cmd 1
+  }
+  if { [info exists flags(-pin_access)] } {
+    dpl::set_pin_access_cmd 1
   }
   dpl::check_placement_cmd $verbose $file_name $check_fixed $check_placeable
 }
@@ -230,15 +249,23 @@ sta::define_cmd_args "improve_placement" {\
     [-global_swap_args {options}]\
     [-enable_extra_dpl bool]\
     [-disallow_one_site_gaps]\
+    [-track_align]\
+    [-pin_access]\
 }
 
 proc improve_placement { args } {
   sta::parse_key_args "improve_placement" args \
     keys {-random_seed -max_displacement -global_swap_args -enable_extra_dpl} \
-    flags {-disallow_one_site_gaps}
+    flags {-disallow_one_site_gaps -track_align -pin_access}
 
   if { [ord::get_db_block] == "NULL" } {
     utl::error DPL 342 "No design block found."
+  }
+  if { [info exists flags(-track_align)] } {
+    dpl::set_track_align_cmd 1
+  }
+  if { [info exists flags(-pin_access)] } {
+    dpl::set_pin_access_cmd 1
   }
 
   if { [info exists flags(-disallow_one_site_gaps)] } {

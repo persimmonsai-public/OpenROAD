@@ -822,6 +822,828 @@ class PlacementDRC::FixedSupplyVias
       physical_pages_;
 };
 
+////////////////////////////////////////////////////////////////
+// Pin rules: track alignment and via column avoidance
+
+namespace {
+odb::dbOrientType candidateOrient(const odb::dbOrientType& given,
+                                  const std::optional<odb::dbOrientType>& row);
+
+// Orientations a standard cell can take in a row without a right-angle
+// rotation, as table indices.
+constexpr int kPinRuleOrients = 4;
+constexpr std::array<odb::dbOrientType::Value, kPinRuleOrients> kPinRuleOrient
+    = {odb::dbOrientType::R0,
+       odb::dbOrientType::MX,
+       odb::dbOrientType::MY,
+       odb::dbOrientType::R180};
+
+int pinRuleOrientIndex(const odb::dbOrientType& orient)
+{
+  switch (orient.getValue()) {
+    case odb::dbOrientType::R0:
+      return 0;
+    case odb::dbOrientType::MX:
+      return 1;
+    case odb::dbOrientType::MY:
+      return 2;
+    case odb::dbOrientType::R180:
+      return 3;
+    default:
+      return -1;
+  }
+}
+
+// Mirrored about the y axis: the cell's left and right are exchanged.
+bool pinRuleMirrored(const int orient_index)
+{
+  return orient_index >= 2;
+}
+
+int positiveMod(const int64_t value, const int64_t modulus)
+{
+  const int64_t r = value % modulus;
+  return static_cast<int>(r < 0 ? r + modulus : r);
+}
+
+bool strictOverlap(const odb::Rect& a, const odb::Rect& b)
+{
+  return a.xMin() < b.xMax() && a.xMax() > b.xMin() && a.yMin() < b.yMax()
+         && a.yMax() > b.yMin();
+}
+}  // namespace
+
+class PlacementDRC::PinRules
+{
+ public:
+  PinRules(Grid* grid, odb::dbBlock* block, bool track_align, bool pin_access);
+  bool hasTrackAlign() const { return track_align_; }
+  bool hasPinAccess() const { return pin_access_; }
+  const std::string& summary() const { return summary_; }
+  const std::vector<std::string>& warnings() const { return warnings_; }
+  bool checkTrackAlign(const Node* cell,
+                       GridX x,
+                       GridY y,
+                       const odb::dbOrientType& orient) const;
+  bool checkPinAccess(const Node* cell,
+                      GridX x,
+                      GridY y,
+                      const odb::dbOrientType& orient) const;
+
+ private:
+  using StrapTree
+      = boost::geometry::index::rtree<odb::Rect,
+                                      boost::geometry::index::quadratic<16>>;
+  // Via columns of one master in one orientation at one track phase.
+  struct AccessEntry
+  {
+    // A checked pin has no column at this orientation and phase.
+    bool dead = false;
+    // Bounding box of all pads, relative to the placed lower left corner.
+    odb::Rect bbox;
+    // Per checked pin: the upper-layer pad of each column, relative to the
+    // placed lower left corner.
+    std::vector<std::vector<odb::Rect>> pins;
+  };
+  struct MasterRules
+  {
+    odb::Rect boundary;
+    // Track alignment, per mirror state: doubled x offsets from the placed
+    // left edge that must lie on a track (one per residue class).
+    std::array<std::vector<int>, 2> columns2;
+    // Via columns, [orientation][phase].
+    std::array<std::vector<AccessEntry>, kPinRuleOrients> access;
+    bool has_access = false;
+  };
+  struct Placed
+  {
+    const MasterRules* rules = nullptr;
+    int orient_index = -1;
+    int left = 0;    // DBU, block coordinates
+    int bottom = 0;  // DBU, block coordinates
+  };
+
+  bool findLayers(odb::dbBlock* block);
+  bool findVia(odb::dbTech* tech);
+  void collectStraps(odb::dbBlock* block);
+  void addMaster(odb::dbMaster* master);
+  void addTrackColumns(odb::dbMaster* master, MasterRules& rules);
+  void addAccessColumns(odb::dbMaster* master, MasterRules& rules);
+  bool columnsOnTrack(const std::vector<int>& columns2, int left) const;
+  bool locate(const Node* cell,
+              GridX x,
+              GridY y,
+              const odb::dbOrientType& orient,
+              Placed& placed) const;
+
+  Grid* grid_;
+  bool track_align_;
+  bool pin_access_;
+  odb::dbTechLayer* track_layer_ = nullptr;  // lowest vertical routing layer
+  odb::dbTechLayer* lower_layer_ = nullptr;  // routing layer below it
+  odb::dbTechLayer* cut_layer_ = nullptr;    // cut layer between the two
+  int track_origin_ = 0;
+  int track_step_ = 0;
+  int site_width_ = 0;
+  int core_x_ = 0;
+  int core_y_ = 0;
+  std::vector<int> phases_;  // (site x - track origin) mod step, per phase
+  // Plain via between the two layers, relative to its origin.
+  odb::Rect lower_pad_;
+  odb::Rect upper_pad_;
+  std::string via_name_;
+  int spacing_ = 0;
+  StrapTree straps_;  // bloated by the track layer's minimum spacing
+  size_t strap_count_ = 0;
+  std::unordered_map<const odb::dbMaster*, MasterRules> masters_;
+  // Counters for the summary.
+  int align_masters_ = 0;
+  int strip_masters_ = 0;
+  int strip_conflict_masters_ = 0;
+  int pin_conflict_masters_ = 0;
+  int access_masters_ = 0;
+  int access_pins_ = 0;
+  int access_exempt_pins_ = 0;
+  std::string summary_;
+  std::vector<std::string> warnings_;
+};
+
+PlacementDRC::PinRules::PinRules(Grid* grid,
+                                 odb::dbBlock* block,
+                                 const bool track_align,
+                                 const bool pin_access)
+    : grid_(grid), track_align_(track_align), pin_access_(pin_access)
+{
+  const odb::Rect core = grid_->getCore();
+  core_x_ = core.xMin();
+  core_y_ = core.yMin();
+  site_width_ = grid_->getSiteWidth().v;
+  if (!findLayers(block)) {
+    track_align_ = false;
+    pin_access_ = false;
+    summary_ = "off";
+    return;
+  }
+  if (pin_access_ && !findVia(block->getTech())) {
+    pin_access_ = false;
+  }
+  if (pin_access_) {
+    collectStraps(block);
+  }
+  // Masters in name order, so that the messages do not depend on pointers.
+  std::vector<odb::dbMaster*> masters;
+  std::unordered_set<odb::dbMaster*> seen;
+  for (odb::dbInst* inst : block->getInsts()) {
+    odb::dbMaster* master = inst->getMaster();
+    if (master != nullptr && master->isCoreAutoPlaceable()
+        && !master->isBlock() && seen.insert(master).second) {
+      masters.push_back(master);
+    }
+  }
+  std::ranges::sort(masters, [](odb::dbMaster* a, odb::dbMaster* b) {
+    return a->getName() < b->getName();
+  });
+  for (odb::dbMaster* master : masters) {
+    addMaster(master);
+  }
+  if (track_align_) {
+    summary_ += fmt::format(
+        " Track alignment on {}: {} masters with columns ({} with narrow "
+        "obstruction strips), {} keep their pin columns only, {} not "
+        "alignable.",
+        track_layer_->getName(),
+        align_masters_,
+        strip_masters_,
+        strip_conflict_masters_,
+        pin_conflict_masters_);
+  }
+  if (pin_access_) {
+    summary_ += fmt::format(
+        " Pin access through {}: {} masters, {} pins checked, {} pins "
+        "without a column at any site not checked, {} special-wire shapes "
+        "on {} (spacing {}).",
+        via_name_,
+        access_masters_,
+        access_pins_,
+        access_exempt_pins_,
+        strap_count_,
+        track_layer_->getName(),
+        spacing_);
+  }
+}
+
+// The track layer is the lowest routing layer with vertical tracks; the pins
+// it reaches are on the routing layer below it.
+bool PlacementDRC::PinRules::findLayers(odb::dbBlock* block)
+{
+  odb::dbTech* tech = block->getTech();
+  odb::dbTechLayer* prev_routing = nullptr;
+  odb::dbTechLayer* prev_cut = nullptr;
+  for (odb::dbTechLayer* layer : tech->getLayers()) {
+    const auto type = layer->getType().getValue();
+    if (type == odb::dbTechLayerType::Value::CUT) {
+      prev_cut = layer;
+      continue;
+    }
+    if (type != odb::dbTechLayerType::Value::ROUTING) {
+      continue;
+    }
+    if (layer->getDirection() == odb::dbTechLayerDir::VERTICAL) {
+      track_layer_ = layer;
+      lower_layer_ = prev_routing;
+      cut_layer_ = prev_routing != nullptr ? prev_cut : nullptr;
+      break;
+    }
+    prev_routing = layer;
+    prev_cut = nullptr;
+  }
+  if (track_layer_ == nullptr) {
+    warnings_.emplace_back("no vertical routing layer");
+    return false;
+  }
+  odb::dbTrackGrid* track_grid = block->findTrackGrid(track_layer_);
+  if (track_grid == nullptr || track_grid->getNumGridPatternsX() == 0) {
+    warnings_.push_back(
+        fmt::format("layer {} has no vertical tracks",
+                    track_layer_->getName()));
+    return false;
+  }
+  int count = 0;
+  track_grid->getGridPatternX(0, track_origin_, count, track_step_);
+  if (track_step_ <= 0 || site_width_ <= 0) {
+    warnings_.push_back(
+        fmt::format("layer {} has no track pitch", track_layer_->getName()));
+    return false;
+  }
+  if (track_grid->getNumGridPatternsX() > 1) {
+    warnings_.push_back(fmt::format(
+        "layer {} has {} vertical track patterns, only the first is used",
+        track_layer_->getName(),
+        track_grid->getNumGridPatternsX()));
+  }
+  // Track phases of the site grid.
+  for (int k = 0; k < track_step_; k++) {
+    const int phase = positiveMod(
+        static_cast<int64_t>(core_x_) - track_origin_
+            + static_cast<int64_t>(k) * site_width_,
+        track_step_);
+    if (std::ranges::find(phases_, phase) != phases_.end()) {
+      break;
+    }
+    phases_.push_back(phase);
+  }
+  spacing_ = std::max(0, track_layer_->getSpacing());
+  return true;
+}
+
+// The plain via: the single-cut via between the two layers with the least
+// pad metal.
+bool PlacementDRC::PinRules::findVia(odb::dbTech* tech)
+{
+  if (lower_layer_ == nullptr || cut_layer_ == nullptr) {
+    warnings_.emplace_back("no routing layer below the track layer");
+    return false;
+  }
+  int64_t best_area = std::numeric_limits<int64_t>::max();
+  for (odb::dbTechVia* via : tech->getVias()) {
+    if (via->getNonDefaultRule() != nullptr
+        || via->getBottomLayer() != lower_layer_
+        || via->getTopLayer() != track_layer_) {
+      continue;
+    }
+    odb::Rect lower;
+    odb::Rect upper;
+    lower.mergeInit();
+    upper.mergeInit();
+    int cuts = 0;
+    for (odb::dbBox* box : via->getBoxes()) {
+      odb::dbTechLayer* layer = box->getTechLayer();
+      if (layer == lower_layer_) {
+        lower.merge(box->getBox());
+      } else if (layer == track_layer_) {
+        upper.merge(box->getBox());
+      } else if (layer == cut_layer_) {
+        cuts++;
+      }
+    }
+    if (cuts != 1 || lower.isInverted() || upper.isInverted()) {
+      continue;
+    }
+    const int64_t area = lower.area() + upper.area();
+    if (area < best_area) {
+      best_area = area;
+      lower_pad_ = lower;
+      upper_pad_ = upper;
+      via_name_ = via->getName();
+    }
+  }
+  if (via_name_.empty()) {
+    warnings_.push_back(fmt::format("no single-cut via between {} and {}",
+                                    lower_layer_->getName(),
+                                    track_layer_->getName()));
+    return false;
+  }
+  return true;
+}
+
+// Every special-net shape on the track layer, bloated by the minimum
+// spacing. Via pads that lie inside a wire of the layer are dropped.
+void PlacementDRC::PinRules::collectStraps(odb::dbBlock* block)
+{
+  std::vector<odb::Rect> wires;
+  std::vector<odb::Rect> pads;
+  std::vector<odb::dbShape> via_shapes;
+  for (odb::dbNet* net : block->getNets()) {
+    if (!net->isSpecial()) {
+      continue;
+    }
+    for (odb::dbSWire* swire : net->getSWires()) {
+      for (odb::dbSBox* sbox : swire->getWires()) {
+        if (sbox->isVia()) {
+          via_shapes.clear();
+          sbox->getViaBoxes(via_shapes);
+          for (const odb::dbShape& shape : via_shapes) {
+            if (shape.getTechLayer() == track_layer_) {
+              pads.push_back(shape.getBox());
+            }
+          }
+        } else if (sbox->getTechLayer() == track_layer_) {
+          wires.push_back(sbox->getBox());
+        }
+      }
+    }
+  }
+  const StrapTree wire_tree(wires);
+  std::vector<odb::Rect> shapes = wires;
+  for (const odb::Rect& pad : pads) {
+    const bool covered
+        = wire_tree.qbegin(boost::geometry::index::covers(pad))
+          != wire_tree.qend();
+    if (!covered) {
+      shapes.push_back(pad);
+    }
+  }
+  std::ranges::sort(shapes);
+  const auto last = std::ranges::unique(shapes);
+  shapes.erase(last.begin(), last.end());
+  strap_count_ = shapes.size();
+  for (odb::Rect& shape : shapes) {
+    shape = odb::Rect(shape.xMin() - spacing_,
+                      shape.yMin() - spacing_,
+                      shape.xMax() + spacing_,
+                      shape.yMax() + spacing_);
+  }
+  straps_ = StrapTree(shapes);
+}
+
+bool PlacementDRC::PinRules::columnsOnTrack(const std::vector<int>& columns2,
+                                            const int left) const
+{
+  const int64_t base = 2 * (static_cast<int64_t>(left) - track_origin_);
+  return std::ranges::all_of(columns2, [&](const int column2) {
+    return positiveMod(base + column2, 2 * static_cast<int64_t>(track_step_))
+           == 0;
+  });
+}
+
+void PlacementDRC::PinRules::addMaster(odb::dbMaster* master)
+{
+  MasterRules& rules = masters_[master];
+  master->getPlacementBoundary(rules.boundary);
+  if (track_align_) {
+    addTrackColumns(master, rules);
+  }
+  if (pin_access_) {
+    addAccessColumns(master, rules);
+  }
+}
+
+// Track alignment: the centres of the signal pin shapes on the track layer
+// and on the cut layer below it (pin columns), and of the obstructions on
+// the track layer narrower than the track pitch (strips).
+void PlacementDRC::PinRules::addTrackColumns(odb::dbMaster* master,
+                                             MasterRules& rules)
+{
+  // Doubled centre x from the left boundary, unmirrored.
+  std::set<int> pins2;
+  std::set<int> strips2;
+  const int left2 = 2 * rules.boundary.xMin();
+  for (odb::dbMTerm* mterm : master->getMTerms()) {
+    if (mterm->getSigType().isSupply()) {
+      continue;
+    }
+    for (odb::dbMPin* mpin : mterm->getMPins()) {
+      for (odb::dbBox* box : mpin->getGeometry()) {
+        if (box->isVia()) {
+          continue;
+        }
+        odb::dbTechLayer* layer = box->getTechLayer();
+        if (layer == track_layer_
+            || (cut_layer_ != nullptr && layer == cut_layer_)) {
+          pins2.insert(box->xMin() + box->xMax() - left2);
+        }
+      }
+    }
+  }
+  for (odb::dbBox* box : master->getObstructions()) {
+    if (!box->isVia() && box->getTechLayer() == track_layer_
+        && box->xMax() - box->xMin() < track_step_) {
+      strips2.insert(box->xMin() + box->xMax() - left2);
+    }
+  }
+  if (pins2.empty() && strips2.empty()) {
+    return;
+  }
+  const int width2 = 2 * rules.boundary.dx();
+  const int period2 = 2 * track_step_;
+  auto residues = [&](const std::set<int>& columns2, const bool mirrored) {
+    std::set<int> seen;
+    std::vector<int> result;
+    for (const int column2 : columns2) {
+      const int placed2 = mirrored ? width2 - column2 : column2;
+      if (seen.insert(positiveMod(placed2, period2)).second) {
+        result.push_back(placed2);
+      }
+    }
+    return result;
+  };
+  // A set of columns is usable when some site puts all of them on the
+  // tracks, in the row orientation or (if the master allows) mirrored.
+  const bool can_mirror = master->getSymmetryY();
+  auto feasible = [&](const std::set<int>& columns2) {
+    for (const bool mirrored : {false, true}) {
+      if (mirrored && !can_mirror) {
+        continue;
+      }
+      const std::vector<int> placed2 = residues(columns2, mirrored);
+      for (size_t k = 0; k < phases_.size(); k++) {
+        const int left = core_x_ + static_cast<int>(k) * site_width_;
+        if (columnsOnTrack(placed2, left)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  std::set<int> all2 = pins2;
+  all2.insert(strips2.begin(), strips2.end());
+  const std::set<int>* chosen = nullptr;
+  if (feasible(all2)) {
+    chosen = &all2;
+    if (!strips2.empty()) {
+      strip_masters_++;
+    }
+  } else if (!pins2.empty() && feasible(pins2)) {
+    chosen = &pins2;
+    strip_conflict_masters_++;
+    warnings_.push_back(fmt::format(
+        "master {} cannot have its obstruction strips on the {} tracks "
+        "together with its pin columns; only the pin columns are checked",
+        master->getName(),
+        track_layer_->getName()));
+  } else {
+    pin_conflict_masters_++;
+    warnings_.push_back(fmt::format(
+        "master {} cannot have its {} on the {} tracks at any site; it is "
+        "not checked",
+        master->getName(),
+        pins2.empty() ? "obstruction strips" : "pin columns",
+        track_layer_->getName()));
+    return;
+  }
+  align_masters_++;
+  rules.columns2[0] = residues(*chosen, false);
+  rules.columns2[1] = residues(*chosen, true);
+}
+
+// Via columns: for every signal pin that has shapes on the lower layer only,
+// the track positions where the plain via's lower pad lies inside a pin
+// shape and its upper pad keeps the spacing from the master's own
+// track-layer shapes.
+void PlacementDRC::PinRules::addAccessColumns(odb::dbMaster* master,
+                                              MasterRules& rules)
+{
+  struct PinShapes
+  {
+    std::vector<odb::Rect> lower;
+  };
+  std::vector<PinShapes> pins;
+  std::vector<odb::Rect> own_upper;  // master coordinates, bloated
+  auto add_upper = [&](const odb::Rect& rect) {
+    own_upper.emplace_back(rect.xMin() - spacing_,
+                           rect.yMin() - spacing_,
+                           rect.xMax() + spacing_,
+                           rect.yMax() + spacing_);
+  };
+  for (odb::dbMTerm* mterm : master->getMTerms()) {
+    PinShapes shapes;
+    bool lower_only = !mterm->getSigType().isSupply();
+    for (odb::dbMPin* mpin : mterm->getMPins()) {
+      for (odb::dbBox* box : mpin->getGeometry()) {
+        if (box->isVia()) {
+          lower_only = false;
+          std::vector<odb::dbShape> via_shapes;
+          box->getViaBoxes(via_shapes);
+          for (const odb::dbShape& shape : via_shapes) {
+            if (shape.getTechLayer() == track_layer_) {
+              add_upper(shape.getBox());
+            }
+          }
+          continue;
+        }
+        odb::dbTechLayer* layer = box->getTechLayer();
+        if (layer == lower_layer_) {
+          shapes.lower.push_back(box->getBox());
+        } else {
+          if (layer == track_layer_) {
+            add_upper(box->getBox());
+          }
+          if (layer != nullptr
+              && (layer->getType() == odb::dbTechLayerType::Value::ROUTING
+                  || layer->getType() == odb::dbTechLayerType::Value::CUT)) {
+            lower_only = false;
+          }
+        }
+      }
+    }
+    if (lower_only && !shapes.lower.empty()) {
+      pins.push_back(std::move(shapes));
+    }
+  }
+  if (pins.empty()) {
+    return;
+  }
+  for (odb::dbBox* box : master->getObstructions()) {
+    if (!box->isVia() && box->getTechLayer() == track_layer_) {
+      add_upper(box->getBox());
+    }
+  }
+
+  // columns[orientation][phase][pin]
+  using PinColumns = std::vector<std::vector<odb::Rect>>;
+  std::array<std::vector<PinColumns>, kPinRuleOrients> columns;
+  std::vector<odb::Rect> placed_upper;
+  for (int o = 0; o < kPinRuleOrients; o++) {
+    odb::dbTransform transform{odb::dbOrientType(kPinRuleOrient[o])};
+    odb::Rect bbox = rules.boundary;
+    transform.apply(bbox);
+    transform.setOffset(odb::Point(-bbox.xMin(), -bbox.yMin()));
+    placed_upper.clear();
+    for (odb::Rect rect : own_upper) {
+      transform.apply(rect);
+      placed_upper.push_back(rect);
+    }
+    columns[o].resize(phases_.size());
+    for (size_t k = 0; k < phases_.size(); k++) {
+      PinColumns& pin_columns = columns[o][k];
+      pin_columns.resize(pins.size());
+      for (size_t p = 0; p < pins.size(); p++) {
+        for (odb::Rect rect : pins[p].lower) {
+          transform.apply(rect);
+          const int yc = (rect.yMin() + rect.yMax()) / 2;
+          if (yc + lower_pad_.yMin() < rect.yMin()
+              || yc + lower_pad_.yMax() > rect.yMax()) {
+            continue;
+          }
+          // Tracks are at x = n * step - phase from the placed left edge.
+          const int64_t first = static_cast<int64_t>(rect.xMin())
+                                - lower_pad_.xMin() + phases_[k];
+          int64_t n = first / track_step_;
+          if (n * track_step_ < first) {
+            n++;
+          }
+          for (;; n++) {
+            const int x = static_cast<int>(n * track_step_ - phases_[k]);
+            if (x + lower_pad_.xMax() > rect.xMax()) {
+              break;
+            }
+            const odb::Rect pad(x + upper_pad_.xMin(),
+                                yc + upper_pad_.yMin(),
+                                x + upper_pad_.xMax(),
+                                yc + upper_pad_.yMax());
+            const bool blocked
+                = std::ranges::any_of(placed_upper, [&](const odb::Rect& r) {
+                    return strictOverlap(pad, r);
+                  });
+            if (!blocked
+                && std::ranges::find(pin_columns[p], pad)
+                       == pin_columns[p].end()) {
+              pin_columns[p].push_back(pad);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // A pin is checked when it has a column at some site the master can take:
+  // in a row orientation, or mirrored if the master allows, and on the
+  // tracks if track alignment is on. Other pins can never be reached this
+  // way, wherever the cell is, and are left to the router.
+  const bool can_mirror = master->getSymmetryY();
+  auto usable = [&](const int o, const size_t k) {
+    if (pinRuleMirrored(o) && !can_mirror) {
+      return false;
+    }
+    if (track_align_) {
+      const int left = core_x_ + static_cast<int>(k) * site_width_;
+      return columnsOnTrack(rules.columns2[pinRuleMirrored(o) ? 1 : 0], left);
+    }
+    return true;
+  };
+  std::vector<bool> checked(pins.size(), false);
+  for (size_t p = 0; p < pins.size(); p++) {
+    for (int o = 0; o < kPinRuleOrients && !checked[p]; o++) {
+      for (size_t k = 0; k < phases_.size(); k++) {
+        if (usable(o, k) && !columns[o][k][p].empty()) {
+          checked[p] = true;
+          break;
+        }
+      }
+    }
+    if (checked[p]) {
+      access_pins_++;
+      rules.has_access = true;
+    } else {
+      access_exempt_pins_++;
+    }
+  }
+  if (!rules.has_access) {
+    return;
+  }
+  access_masters_++;
+  for (int o = 0; o < kPinRuleOrients; o++) {
+    rules.access[o].resize(phases_.size());
+    for (size_t k = 0; k < phases_.size(); k++) {
+      AccessEntry& entry = rules.access[o][k];
+      entry.bbox.mergeInit();
+      for (size_t p = 0; p < pins.size(); p++) {
+        if (!checked[p]) {
+          continue;
+        }
+        if (columns[o][k][p].empty()) {
+          entry.dead = true;
+          continue;
+        }
+        for (const odb::Rect& pad : columns[o][k][p]) {
+          entry.bbox.merge(pad);
+        }
+        entry.pins.push_back(std::move(columns[o][k][p]));
+      }
+    }
+  }
+}
+
+bool PlacementDRC::PinRules::locate(const Node* cell,
+                                    const GridX x,
+                                    const GridY y,
+                                    const odb::dbOrientType& orient,
+                                    Placed& placed) const
+{
+  if (cell->isFixed() || !cell->isStdCell()) {
+    return false;
+  }
+  odb::dbInst* inst = cell->getDbInst();
+  if (inst == nullptr) {
+    return false;
+  }
+  odb::dbMaster* master = inst->getMaster();
+  auto it = masters_.find(master);
+  if (it == masters_.end()) {
+    return false;
+  }
+  odb::dbSite* site = master->getSite();
+  std::optional<odb::dbOrientType> row_orient;
+  if (site != nullptr && y.v >= 0 && y.v < grid_->getRowCount().v) {
+    row_orient = grid_->getSiteOrientation(x, y, site);
+  }
+  placed.orient_index
+      = pinRuleOrientIndex(candidateOrient(orient, row_orient));
+  if (placed.orient_index < 0) {
+    return false;
+  }
+  placed.rules = &it->second;
+  placed.left = core_x_ + x.v * site_width_;
+  placed.bottom = core_y_ + grid_->gridYToDbu(y).v;
+  return true;
+}
+
+bool PlacementDRC::PinRules::checkTrackAlign(
+    const Node* cell,
+    const GridX x,
+    const GridY y,
+    const odb::dbOrientType& orient) const
+{
+  Placed placed;
+  if (!track_align_ || !locate(cell, x, y, orient, placed)) {
+    return true;
+  }
+  return columnsOnTrack(
+      placed.rules->columns2[pinRuleMirrored(placed.orient_index) ? 1 : 0],
+      placed.left);
+}
+
+bool PlacementDRC::PinRules::checkPinAccess(
+    const Node* cell,
+    const GridX x,
+    const GridY y,
+    const odb::dbOrientType& orient) const
+{
+  Placed placed;
+  if (!pin_access_ || !locate(cell, x, y, orient, placed)
+      || !placed.rules->has_access) {
+    return true;
+  }
+  const int phase = positiveMod(
+      static_cast<int64_t>(placed.left) - track_origin_, track_step_);
+  const auto phase_it = std::ranges::find(phases_, phase);
+  if (phase_it == phases_.end()) {
+    return true;  // off the site grid; reported by other checks
+  }
+  const AccessEntry& entry
+      = placed.rules->access[placed.orient_index][phase_it - phases_.begin()];
+  if (entry.dead) {
+    return false;
+  }
+  if (entry.pins.empty()) {
+    return true;
+  }
+  odb::Rect window = entry.bbox;
+  window.moveDelta(placed.left, placed.bottom);
+  std::vector<odb::Rect> near;
+  straps_.query(boost::geometry::index::intersects(window),
+                std::back_inserter(near));
+  if (near.empty()) {
+    return true;
+  }
+  for (const std::vector<odb::Rect>& columns : entry.pins) {
+    const bool reachable
+        = std::ranges::any_of(columns, [&](const odb::Rect& column) {
+            odb::Rect pad = column;
+            pad.moveDelta(placed.left, placed.bottom);
+            // Touching the bloated shape is exactly the minimum spacing.
+            return std::ranges::none_of(near, [&](const odb::Rect& strap) {
+              return strictOverlap(pad, strap);
+            });
+          });
+    if (!reachable) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void PlacementDRC::initPinRules(odb::dbBlock* block,
+                                const bool track_align,
+                                const bool pin_access)
+{
+  pin_rules_
+      = std::make_unique<PinRules>(grid_, block, track_align, pin_access);
+  const std::string& summary = pin_rules_->summary();
+  if (summary != pin_rules_last_logged_) {
+    for (const std::string& warning : pin_rules_->warnings()) {
+      logger_->warn(DPL, 1312, "Pin rules: {}.", warning);
+    }
+    logger_->info(DPL, 1311, "Pin rules:{}", summary);
+    pin_rules_last_logged_ = summary;
+  }
+}
+
+void PlacementDRC::clearPinRules()
+{
+  pin_rules_.reset();
+}
+
+bool PlacementDRC::checkTrackAlign(const Node* cell) const
+{
+  return checkTrackAlign(
+      cell, grid_->gridX(cell), grid_->gridRoundY(cell), cell->getOrient());
+}
+
+bool PlacementDRC::checkTrackAlign(const Node* cell,
+                                   const GridX x,
+                                   const GridY y,
+                                   const odb::dbOrientType& orient) const
+{
+  return pin_rules_ == nullptr
+         || pin_rules_->checkTrackAlign(cell, x, y, orient);
+}
+
+bool PlacementDRC::checkPinAccess(const Node* cell) const
+{
+  return checkPinAccess(
+      cell, grid_->gridX(cell), grid_->gridRoundY(cell), cell->getOrient());
+}
+
+bool PlacementDRC::checkPinAccess(const Node* cell,
+                                  const GridX x,
+                                  const GridY y,
+                                  const odb::dbOrientType& orient) const
+{
+  return pin_rules_ == nullptr
+         || pin_rules_->checkPinAccess(cell, x, y, orient);
+}
+
 // Constructor
 PlacementDRC::PlacementDRC(utl::Logger* logger,
                            Grid* grid,
@@ -1323,7 +2145,9 @@ bool PlacementDRC::checkDRC(const Node* cell,
     // Fast path: bail on the first failing check, cheapest first.
     return checkBlockedLayers(cell, x, y, orient) && checkOneSiteGap(cell, x, y)
            && checkPadding(cell, x, y) && checkEdgeSpacing(cell, x, y, orient)
-           && checkFixedSupplyVias(cell, x, y, orient);
+           && checkFixedSupplyVias(cell, x, y, orient)
+           && checkTrackAlign(cell, x, y, orient)
+           && checkPinAccess(cell, x, y, orient);
   }
 
   // Debug path: evaluate every check so the report shows each one.
@@ -1332,9 +2156,11 @@ bool PlacementDRC::checkDRC(const Node* cell,
   const bool blocked_ok = checkBlockedLayers(cell, x, y, orient);
   const bool supply_vias_ok = checkFixedSupplyVias(cell, x, y, orient);
   const bool gap_ok = checkOneSiteGap(cell, x, y);
+  const bool pin_rules_ok = checkTrackAlign(cell, x, y, orient)
+                            && checkPinAccess(cell, x, y, orient);
 
-  const bool all_ok
-      = edge_ok && padding_ok && blocked_ok && supply_vias_ok && gap_ok;
+  const bool all_ok = edge_ok && padding_ok && blocked_ok && supply_vias_ok
+                      && gap_ok && pin_rules_ok;
 
   if (!all_ok) {
     const std::string cell_name = cell->name();
@@ -1385,6 +2211,14 @@ int PlacementDRC::countDRCViolations(const Node* cell,
   }
   if (include_fixed_supply_vias && !checkFixedSupplyVias(cell, x, y, orient)) {
     ++count;
+  }
+  if (pin_rules_ != nullptr) {
+    if (!checkTrackAlign(cell, x, y, orient)) {
+      ++count;
+    }
+    if (!checkPinAccess(cell, x, y, orient)) {
+      ++count;
+    }
   }
   return count;
 }

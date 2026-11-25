@@ -612,6 +612,11 @@ void Opendp::initGrid(const bool check_fixed_supply_vias)
     } else if (drc_engine_->isPrecisePg()) {
       drc_engine_->clearPrecisePg();
     }
+    if (isTrackAlign() || isPinAccess()) {
+      drc_engine_->initPinRules(block_, isTrackAlign(), isPinAccess());
+    } else if (drc_engine_->hasPinRules()) {
+      drc_engine_->clearPinRules();
+    }
   }
 }
 
@@ -621,6 +626,24 @@ bool Opendp::isPrecisePg() const
     return true;
   }
   const char* env = std::getenv("DPL_PRECISE_PG");
+  return env != nullptr && env[0] != '\0' && std::string(env) != "0";
+}
+
+bool Opendp::isTrackAlign() const
+{
+  if (track_align_) {
+    return true;
+  }
+  const char* env = std::getenv("DPL_TRACK_ALIGN");
+  return env != nullptr && env[0] != '\0' && std::string(env) != "0";
+}
+
+bool Opendp::isPinAccess() const
+{
+  if (pin_access_) {
+    return true;
+  }
+  const char* env = std::getenv("DPL_PIN_ACCESS");
   return env != nullptr && env[0] != '\0' && std::string(env) != "0";
 }
 

@@ -52,6 +52,20 @@ set_precise_pg_cmd(bool enable)
 }
 
 void
+set_track_align_cmd(bool enable)
+{
+  dpl::Opendp *opendp = ord::OpenRoad::openRoad()->getOpendp();
+  opendp->setTrackAlign(enable);
+}
+
+void
+set_pin_access_cmd(bool enable)
+{
+  dpl::Opendp *opendp = ord::OpenRoad::openRoad()->getOpendp();
+  opendp->setPinAccess(enable);
+}
+
+void
 set_extended_recovery_cmd(bool enable)
 {
   dpl::Opendp *opendp = ord::OpenRoad::openRoad()->getOpendp();

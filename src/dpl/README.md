@@ -54,6 +54,8 @@ detailed_placement
     [-disable_window_extension]
     [-quiet]
     [-precise_pg]
+    [-track_align]
+    [-pin_access]
     [-extended_recovery]
     [-match_sites_by_geometry]
 ```
@@ -75,6 +77,8 @@ detailed_placement
 | `-drc_penalty` | NegotiationLegalizer: priority to DRC violations, ramped up each iteration to push DRC cleanup later in the run. Lower values tolerate DRC violations early on while overlaps are resolved. Default `5`, `0` allowed (disables the escalating per-candidate penalty, DRC-violating cells still accrue history cost separately). |
 | `-quiet` | Less verbose, shows: number of instances moves, displacement, HPWL, and runtime at logs and json. Use it when dpl is called by other stages (e.g. after clock tree synthesis or antenna repair). |
 | `-precise_pg` | Precise power-grid-aware blocked-layer check. By default a vertical special-net wire on the second or third routing layer blocks every site it covers for any instance that has pins on that layer or the one below. With this flag that pixel mask is only a pre-filter: legality is decided from the instance's pin and obstruction rectangles on the wire's layer (in the orientation it will be placed in) against the wire rectangles bloated by the layer's minimum `SPACING`. The setting stays on for later `detailed_placement`, `check_placement` and `improve_placement` calls in the session. Setting the environment variable `DPL_PRECISE_PG=1` has the same effect. |
+| `-track_align` | Track alignment rule. The track layer is the lowest routing layer with vertical tracks. For each master the centres of its signal pin shapes on that layer and on the cut layer below it (pin columns) and of its obstructions on that layer narrower than the track pitch (strips) are collected; a site is legal for an instance only if, in the orientation it will be placed in, all of them lie on the layer's tracks (first track pattern of the block). A master whose strips cannot be on the tracks together with its pin columns at any site keeps its pin columns only, and a master that cannot be aligned at all is not checked; both are reported (`DPL-1312`). Only movable standard cells are checked. The rule applies to both legalizers, `improve_placement`, `optimize_mirroring` and `check_placement`, and stays on for later calls in the session. Setting the environment variable `DPL_TRACK_ALIGN=1` has the same effect. Off by default; results are then unchanged. |
+| `-pin_access` | Via column rule. For each signal pin that has shapes on the routing layer below the track layer only, the via columns are the tracks where the lower pad of the plain via (the single-cut via between the two layers with the least pad metal) lies inside a pin shape and its upper pad keeps the track layer's minimum `SPACING` from the master's own shapes on the track layer. A site is legal for an instance only if every such pin keeps at least one column whose upper pad also keeps that spacing from every special-net shape on the track layer (power straps and the pads of their vias). Pins that have no column at any site the master can take are not checked. The columns are tabulated per master, orientation and track phase when the grid is built. Only the instance's own geometry is looked at: a neighbour that closes a pin's ends is not, use `set_placement_padding` or a cell edge spacing table for that. With straps on the track layer this normally goes together with `-precise_pg`. Applies to the same commands as `-track_align` and stays on for later calls in the session. Setting `DPL_PIN_ACCESS=1` has the same effect. Off by default; results are then unchanged. |
 | `-extended_recovery` | NegotiationLegalizer: opt-in extra recovery for dense designs on technologies whose track pitch is not an integer multiple of the site width. Before negotiation, cells are shifted out of rows whose total cell width exceeds the row's site capacity; stalled cells are recovered with a cluster-aware rip-up, a widened diamond search and equal-footprint swaps; cells still illegal at the end are placed at the nearest overlap-free site, accepting DRC violations over physical overlaps; and a cell is accepted in a row only if every column of its footprint offers the cell's site. The setting stays on for later calls in the session. Setting the environment variable `DPL_EXTENDED_RECOVERY=1` has the same effect. Off by default; results are then unchanged. |
 | `-match_sites_by_geometry` | If the exact site object is not found on a row, also match sites by name and then by width and height. Useful when several LEF files define the same site, or when variants of a site (for example power-gated ones) share its dimensions. The setting stays on for later calls in the session. Setting `DPL_MATCH_SITES_BY_GEOMETRY=1` has the same effect. Off by default. |
 
@@ -172,6 +176,8 @@ check_placement
     [-placeable]
     [-report_file_name filename]
     [-precise_pg]
+    [-track_align]
+    [-pin_access]
 ```
 
 #### Options
@@ -184,6 +190,8 @@ check_placement
 | `-placeable` | Check movable cells. |
 | `-report_file_name` | File name for saving the report to (e.g. `report.json`.) |
 | `-precise_pg` | Check blocked layers with the precise power-grid rule (see `detailed_placement -precise_pg`). |
+| `-track_align` | Also check the track alignment rule (see `detailed_placement -track_align`); failures are reported as `Track alignment`. |
+| `-pin_access` | Also check the via column rule (see `detailed_placement -pin_access`); failures are reported as `Pin access`. |
 
 ### Optimize Mirroring
 
@@ -203,7 +211,12 @@ improve_placement
     [-random_seed seed]
     [-max_displacement disp|{disp_x disp_y}]
     [-disallow_one_site_gaps]
+    [-track_align]
+    [-pin_access]
 ```
+
+`-track_align` and `-pin_access` switch on the pin rules of
+`detailed_placement`: a move or a flip that breaks one of them is rejected.
 
 ## Useful Developer Commands
 
