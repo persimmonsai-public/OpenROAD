@@ -1,0 +1,15 @@
+[INFO ODB-0227] LEF file: pin_rules.lef, created 5 layers, 3 vias, 8 library cells
+[INFO ODB-0128] Design: pin_rules_check
+[INFO ODB-0131]     Created 15 components and 60 component-terminals.
+[INFO ODB-0133]     Created 14 nets and 28 connections.
+[WARNING DPL-1312] Pin rules: master PRCONF2 cannot have its obstruction strips on the M2 tracks together with its pin columns; only the pin columns are checked.
+[INFO DPL-1311] Pin rules: Track alignment on M2: 4 masters with columns (1 with narrow obstruction strips), 1 keep their pin columns only, 0 not alignable.
+[WARNING DPL-1313] Track alignment check failed (6).
+ conf_odd
+ odd_even_fn
+ odd_odd
+ pin_odd
+ pin_odd_fn
+ strip_even
+[ERROR DPL-0033] detailed placement checks failed during check placement.
+DPL-0033

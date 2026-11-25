@@ -981,7 +981,7 @@ PlacementDRC::PinRules::PinRules(Grid* grid,
   if (!findLayers(block)) {
     track_align_ = false;
     pin_access_ = false;
-    summary_ = "off";
+    summary_ = " off";
     return;
   }
   if (pin_access_ && !findVia(block->getTech())) {
@@ -1029,6 +1029,9 @@ PlacementDRC::PinRules::PinRules(Grid* grid,
         strap_count_,
         track_layer_->getName(),
         spacing_);
+  }
+  if (summary_.empty()) {
+    summary_ = " off";
   }
 }
 

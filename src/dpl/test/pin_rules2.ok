@@ -1,0 +1,35 @@
+[INFO ODB-0227] LEF file: pin_rules.lef, created 5 layers, 3 vias, 8 library cells
+[INFO ODB-0128] Design: pin_rules_place
+[INFO ODB-0131]     Created 20 components and 80 component-terminals.
+[INFO ODB-0133]     Created 19 nets and 38 connections.
+[INFO DPL-0006] Core area: 36.00 um^2
+[INFO DPL-0007] Movable instances area: 6.60 um^2
+[INFO DPL-0008] Fixed instances area within core: 0.00 um^2
+[INFO DPL-0009] Utilization: 18.3%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1101] Legalizing using diamond search.
+[WARNING DPL-1312] Pin rules: master PRCONF2 cannot have its obstruction strips on the M2 tracks together with its pin columns; only the pin columns are checked.
+[INFO DPL-1311] Pin rules: Track alignment on M2: 4 masters with columns (1 with narrow obstruction strips), 1 keep their pin columns only, 0 not alignable.
+Movements Summary
+---------------------------------------
+Total cells:                      20
+Diamond Move Success:             20 (100.00%)
+Diamond Move Failure:              0
+Rip-up and replace Success:        0 (  0.00% of diamond failures)
+Rip-up and replace Failure:        0
+Total Placement Failures:          0
+---------------------------------------
+Detailed Placement Analysis
+---------------------------------
+legalizer            diamond search
+total moves                  15
+total displacement          2.2 u
+average displacement        0.1 u
+max displacement            0.3 u
+original HPWL              28.5 u
+legalized HPWL             28.4 u
+delta HPWL                    0 %
+
+[WARNING DPL-1312] Pin rules: master PRCONF2 cannot have its obstruction strips on the M2 tracks together with its pin columns; only the pin columns are checked.
+[INFO DPL-1311] Pin rules: Track alignment on M2: 4 masters with columns (1 with narrow obstruction strips), 1 keep their pin columns only, 0 not alignable.
+No differences found.

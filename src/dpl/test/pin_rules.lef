@@ -1,0 +1,412 @@
+# Invented technology for the pin rule tests (-track_align, -pin_access).
+# The site is 1.5 M2 pitches wide, so a cell's M2 columns are on the M2
+# tracks on every other site only.
+VERSION 5.8 ;
+BUSBITCHARS "[]" ;
+DIVIDERCHAR "/" ;
+
+UNITS
+  DATABASE MICRONS 1000 ;
+END UNITS
+
+MANUFACTURINGGRID 0.001 ;
+
+SITE prcore
+  CLASS CORE ;
+  SYMMETRY Y ;
+  SIZE 0.150 BY 1.000 ;
+END prcore
+
+LAYER M1
+  TYPE ROUTING ;
+  DIRECTION HORIZONTAL ;
+  PITCH 0.100 ;
+  WIDTH 0.040 ;
+  SPACING 0.030 ;
+END M1
+
+LAYER V1
+  TYPE CUT ;
+END V1
+
+LAYER M2
+  TYPE ROUTING ;
+  DIRECTION VERTICAL ;
+  PITCH 0.100 ;
+  WIDTH 0.040 ;
+  SPACING 0.030 ;
+END M2
+
+LAYER V2
+  TYPE CUT ;
+END V2
+
+LAYER M3
+  TYPE ROUTING ;
+  DIRECTION HORIZONTAL ;
+  PITCH 0.100 ;
+  WIDTH 0.040 ;
+  SPACING 0.030 ;
+END M3
+
+# The plain via: the single-cut via with the least pad metal.
+VIA PRVIA12 DEFAULT
+  LAYER M1 ;
+    RECT -0.050 -0.020 0.050 0.020 ;
+  LAYER V1 ;
+    RECT -0.015 -0.015 0.015 0.015 ;
+  LAYER M2 ;
+    RECT -0.020 -0.060 0.020 0.060 ;
+END PRVIA12
+
+VIA PRVIA12_LONG DEFAULT
+  LAYER M1 ;
+    RECT -0.090 -0.020 0.090 0.020 ;
+  LAYER V1 ;
+    RECT -0.015 -0.015 0.015 0.015 ;
+  LAYER M2 ;
+    RECT -0.020 -0.090 0.020 0.090 ;
+END PRVIA12_LONG
+
+VIA PRVIA12_DOUBLE DEFAULT
+  LAYER M1 ;
+    RECT -0.050 -0.020 0.050 0.020 ;
+  LAYER V1 ;
+    RECT -0.040 -0.015 -0.010 0.015 ;
+    RECT 0.010 -0.015 0.040 0.015 ;
+  LAYER M2 ;
+    RECT -0.040 -0.020 0.040 0.020 ;
+END PRVIA12_DOUBLE
+
+# Two sites wide, M2 pin column at 0.150: on the tracks on even sites,
+# mirrored or not.
+MACRO PRPIN2
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.300 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.280 0.270 0.320 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M2 ;
+        RECT 0.130 0.600 0.170 0.900 ;
+    END
+  END Y
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.300 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.300 0.030 ;
+    END
+  END VSS
+END PRPIN2
+
+# Three sites wide, M2 pin column at 0.150: on the tracks on even sites,
+# and on odd sites when mirrored.
+MACRO PRODD3
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.450 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.280 0.420 0.320 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M2 ;
+        RECT 0.130 0.600 0.170 0.900 ;
+    END
+  END Y
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.450 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.450 0.030 ;
+    END
+  END VSS
+END PRODD3
+
+# M1 pins only and a narrow M2 obstruction strip at 0.200: the strip is
+# on the tracks on odd sites.
+MACRO PRSTRIP2
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.300 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.480 0.270 0.520 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.680 0.270 0.720 ;
+    END
+  END Y
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.300 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.300 0.030 ;
+    END
+  END VSS
+  OBS
+    LAYER M2 ;
+      RECT 0.180 0.050 0.220 0.250 ;
+  END
+END PRSTRIP2
+
+# M2 pin column at 0.150 and a strip at 0.200: never both on the tracks.
+# The pin column wins.
+MACRO PRCONF2
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.300 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.480 0.270 0.520 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M2 ;
+        RECT 0.130 0.600 0.170 0.900 ;
+    END
+  END Y
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.300 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.300 0.030 ;
+    END
+  END VSS
+  OBS
+    LAYER M2 ;
+      RECT 0.180 0.050 0.220 0.250 ;
+  END
+END PRCONF2
+
+# M1 pins only and a wide M2 obstruction (not a strip): no column to
+# align.
+MACRO PRWIDE2
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.300 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.480 0.270 0.520 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.680 0.270 0.720 ;
+    END
+  END Y
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.300 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.300 0.030 ;
+    END
+  END VSS
+  OBS
+    LAYER M2 ;
+      RECT 0.050 0.050 0.250 0.250 ;
+  END
+END PRWIDE2
+
+# Pin A holds the via pad at 0.150 only: a column on even sites, none on
+# odd sites. Pin Y is shorter than the pad and is not checked.
+MACRO PRSHORT2
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.300 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.100 0.480 0.200 0.520 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.020 0.680 0.080 0.720 ;
+    END
+  END Y
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.300 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.300 0.030 ;
+    END
+  END VSS
+END PRSHORT2
+
+# M1 pins only, no M2 shape: nothing to align. Each pin has one via column
+# on even sites and two on odd sites.
+MACRO PRM1
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.300 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN A
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.480 0.270 0.520 ;
+    END
+  END A
+  PIN Y
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M1 ;
+        RECT 0.030 0.680 0.270 0.720 ;
+    END
+  END Y
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.300 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.300 0.030 ;
+    END
+  END VSS
+END PRM1
+
+# One-site spacer: with it in the library one-site gaps are legal.
+MACRO PRFILL1
+  CLASS CORE SPACER ;
+  ORIGIN 0 0 ;
+  SIZE 0.150 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE prcore ;
+  PIN VDD
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 0.970 0.150 1.030 ;
+    END
+  END VDD
+  PIN VSS
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER M1 ;
+        RECT 0.000 -0.030 0.150 0.030 ;
+    END
+  END VSS
+END PRFILL1
+
+END LIBRARY

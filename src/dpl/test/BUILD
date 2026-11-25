@@ -106,6 +106,11 @@ COMPULSORY_TESTS = [
     "precise_pg2",
     "precise_pg3",
     "precise_pg4",
+    "pin_rules1",
+    "pin_rules2",
+    "pin_rules3",
+    "pin_rules4",
+    "pin_rules8",
     "recovery_rows1",
     "recovery_rows2",
     "recovery_sites1",
@@ -177,6 +182,26 @@ filegroup(
             "precise_pg4": [
                 "precise_pg.lef",
                 "precise_pg_check.def",
+            ],
+            "pin_rules1": [
+                "pin_rules.lef",
+                "pin_rules_check.def",
+            ],
+            "pin_rules2": [
+                "pin_rules.lef",
+                "pin_rules_place.def",
+            ],
+            "pin_rules3": [
+                "pin_rules.lef",
+                "pin_rules_place.def",
+            ],
+            "pin_rules4": [
+                "pin_rules.lef",
+                "pin_rules_mirror.def",
+            ],
+            "pin_rules8": [
+                "pin_rules.lef",
+                "pin_rules_place.def",
             ],
             "recovery_rows1": [
                 "precise_pg.lef",
