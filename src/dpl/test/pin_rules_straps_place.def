@@ -1,0 +1,57 @@
+VERSION 5.8 ;
+DIVIDERCHAR "/" ;
+BUSBITCHARS "[]" ;
+DESIGN pin_rules_straps_place ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 9000 4000 ) ;
+ROW ROW_0 prcore 0 0 N DO 60 BY 1 STEP 150 0 ;
+ROW ROW_1 prcore 0 1000 FS DO 60 BY 1 STEP 150 0 ;
+ROW ROW_2 prcore 0 2000 N DO 60 BY 1 STEP 150 0 ;
+ROW ROW_3 prcore 0 3000 FS DO 60 BY 1 STEP 150 0 ;
+TRACKS X 50 DO 90 STEP 100 LAYER M2 ;
+TRACKS Y 50 DO 40 STEP 100 LAYER M1 ;
+TRACKS Y 50 DO 40 STEP 100 LAYER M3 ;
+COMPONENTS 16 ;
+    - m0 PRM1 + PLACED ( 610 0 ) N ;
+    - m1 PRM1 + PLACED ( 930 10 ) N ;
+    - m2 PRM1 + PLACED ( 2260 0 ) N ;
+    - m3 PRM1 + PLACED ( 3600 1000 ) FS ;
+    - m4 PRM1 + PLACED ( 5250 1000 ) FS ;
+    - h0 PRSHORT2 + PLACED ( 4660 0 ) N ;
+    - h1 PRSHORT2 + PLACED ( 5250 0 ) N ;
+    - h2 PRSHORT2 + PLACED ( 6900 2000 ) N ;
+    - h3 PRSHORT2 + PLACED ( 7230 2000 ) N ;
+    - p0 PRPIN2 + PLACED ( 600 1000 ) FS ;
+    - p1 PRPIN2 + PLACED ( 2250 2000 ) N ;
+    - p2 PRPIN2 + PLACED ( 3610 2000 ) N ;
+    - s0 PRSTRIP2 + PLACED ( 2250 3000 ) FS ;
+    - s1 PRSTRIP2 + PLACED ( 3600 3000 ) FS ;
+    - s2 PRSTRIP2 + PLACED ( 5260 3000 ) FS ;
+    - o0 PRODD3 + PLACED ( 6890 3000 ) FS ;
+END COMPONENTS
+SPECIALNETS 1 ;
+    - VDD ( * VDD ) + USE POWER
+      + ROUTED M2 40 + SHAPE STRIPE ( 750 0 ) ( 750 4000 )
+      NEW M2 40 + SHAPE STRIPE ( 2400 0 ) ( 2400 4000 )
+      NEW M2 40 + SHAPE STRIPE ( 3750 0 ) ( 3750 4000 )
+      NEW M2 40 + SHAPE STRIPE ( 5400 0 ) ( 5400 4000 )
+      NEW M2 40 + SHAPE STRIPE ( 7050 0 ) ( 7050 4000 ) ;
+END SPECIALNETS
+NETS 15 ;
+    - n0 ( m0 Y ) ( m1 A ) ;
+    - n1 ( m1 Y ) ( m2 A ) ;
+    - n2 ( m2 Y ) ( m3 A ) ;
+    - n3 ( m3 Y ) ( m4 A ) ;
+    - n4 ( m4 Y ) ( h0 A ) ;
+    - n5 ( h0 Y ) ( h1 A ) ;
+    - n6 ( h1 Y ) ( h2 A ) ;
+    - n7 ( h2 Y ) ( h3 A ) ;
+    - n8 ( h3 Y ) ( p0 A ) ;
+    - n9 ( p0 Y ) ( p1 A ) ;
+    - n10 ( p1 Y ) ( p2 A ) ;
+    - n11 ( p2 Y ) ( s0 A ) ;
+    - n12 ( s0 Y ) ( s1 A ) ;
+    - n13 ( s1 Y ) ( s2 A ) ;
+    - n14 ( s2 Y ) ( o0 A ) ;
+END NETS
+END DESIGN

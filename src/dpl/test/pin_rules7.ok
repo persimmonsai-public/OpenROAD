@@ -1,0 +1,38 @@
+[INFO ODB-0227] LEF file: pin_rules.lef, created 5 layers, 3 vias, 8 library cells
+[INFO ODB-0128] Design: pin_rules_straps_place
+[INFO ODB-0131]     Created 16 components and 64 component-terminals.
+[INFO ODB-0132]     Created 1 special nets and 16 connections.
+[INFO ODB-0133]     Created 15 nets and 30 connections.
+[INFO DPL-0006] Core area: 36.00 um^2
+[INFO DPL-0007] Movable instances area: 4.95 um^2
+[INFO DPL-0008] Fixed instances area within core: 0.00 um^2
+[INFO DPL-0009] Utilization: 13.8%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1310] Precise power-grid check: 5 special-wire shapes, 5 masters. M2 (5 shapes, spacing 30)
+[INFO DPL-1311] Pin rules: Pin access through PRVIA12: 5 masters, 7 pins checked, 1 pins without a column at any site not checked, 5 special-wire shapes on M2 (spacing 30).
+[INFO DPL-1102] Legalizing using negotiation legalizer.
+[INFO DPL-1103] Negotiation base search window: +/-20 sites horizontally, +/-5 rows vertically 
+	Automatic search window extension enabled.
+	Search window extendable up to the max displacement cap of +/-500 sites, +/-100 rows near walls.
+[INFO DPL-1104] NegotiationLegalizer DRC penalty: 5.
+[INFO DPL-0392] Negotiation cell height distribution (1 unique row-count(s)):
+[INFO DPL-0393]   height 1 row(s): 16 cells
+          |      Total |  Illegal |  Illegal
+Iteration | Violations |    Cells |    Sites
+---------------------------------------------
+        0 |          0 |         0 |         0
+Negotiation phase 1 converged at iteration 0.
+Detailed Placement Analysis
+---------------------------------
+legalizer            negotiation
+total moves                  16
+total displacement          2.4 u
+average displacement        0.1 u
+max displacement            0.3 u
+original HPWL              32.2 u
+legalized HPWL             32.4 u
+delta HPWL                    1 %
+
+[INFO DPL-1310] Precise power-grid check: 5 special-wire shapes, 5 masters. M2 (5 shapes, spacing 30)
+[INFO DPL-1311] Pin rules: Pin access through PRVIA12: 5 masters, 7 pins checked, 1 pins without a column at any site not checked, 5 special-wire shapes on M2 (spacing 30).
+No differences found.

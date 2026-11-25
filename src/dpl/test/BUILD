@@ -110,6 +110,9 @@ COMPULSORY_TESTS = [
     "pin_rules2",
     "pin_rules3",
     "pin_rules4",
+    "pin_rules5",
+    "pin_rules6",
+    "pin_rules7",
     "pin_rules8",
     "recovery_rows1",
     "recovery_rows2",
@@ -198,6 +201,18 @@ filegroup(
             "pin_rules4": [
                 "pin_rules.lef",
                 "pin_rules_mirror.def",
+            ],
+            "pin_rules5": [
+                "pin_rules.lef",
+                "pin_rules_straps.def",
+            ],
+            "pin_rules6": [
+                "pin_rules.lef",
+                "pin_rules_straps_place.def",
+            ],
+            "pin_rules7": [
+                "pin_rules.lef",
+                "pin_rules_straps_place.def",
             ],
             "pin_rules8": [
                 "pin_rules.lef",
