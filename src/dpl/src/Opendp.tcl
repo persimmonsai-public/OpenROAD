@@ -16,13 +16,14 @@ sta::define_cmd_args "detailed_placement" { \
                            [-precise_pg] \
                            [-track_align] \
                            [-pin_access] \
+                           [-marker_rule {layer space min_width [covered|open]}] \
                            [-extended_recovery] \
                            [-match_sites_by_geometry]}
 
 proc detailed_placement { args } {
   sta::parse_key_args "detailed_placement" args \
     keys {-max_displacement -report_file_name \
-          -site_search_window -row_search_window -drc_penalty} \
+          -site_search_window -row_search_window -drc_penalty -marker_rule} \
     flags {-disallow_one_site_gaps -incremental -use_diamond_legalizer -pdn_aware \
            -disable_window_extension -quiet -precise_pg \
            -track_align -pin_access \
@@ -85,6 +86,9 @@ proc detailed_placement { args } {
   }
   if { [info exists flags(-pin_access)] } {
     dpl::set_pin_access_cmd 1
+  }
+  if { [info exists keys(-marker_rule)] } {
+    dpl::set_marker_rule $keys(-marker_rule)
   }
   if { [info exists flags(-extended_recovery)] } {
     dpl::set_extended_recovery_cmd 1
@@ -191,7 +195,8 @@ sta::define_cmd_args "check_placement" {[-verbose] \
                                         [-report_file_name file_name] \
                                         [-precise_pg] \
                                         [-track_align] \
-                                        [-pin_access]}
+                                        [-pin_access] \
+                                        [-marker_rule {layer space min_width [covered|open]}]}
 
 proc check_placement { args } {
   if { [ord::get_db_block] == "NULL" } {
@@ -199,7 +204,7 @@ proc check_placement { args } {
   }
 
   sta::parse_key_args "check_placement" args \
-    keys {-report_file_name} \
+    keys {-report_file_name -marker_rule} \
     flags {-verbose -disallow_one_site_gaps -fixed -placeable -precise_pg \
            -track_align -pin_access}
   set verbose [info exists flags(-verbose)]
@@ -227,6 +232,9 @@ proc check_placement { args } {
   if { [info exists flags(-pin_access)] } {
     dpl::set_pin_access_cmd 1
   }
+  if { [info exists keys(-marker_rule)] } {
+    dpl::set_marker_rule $keys(-marker_rule)
+  }
   dpl::check_placement_cmd $verbose $file_name $check_fixed $check_placeable
 }
 
@@ -251,11 +259,12 @@ sta::define_cmd_args "improve_placement" {\
     [-disallow_one_site_gaps]\
     [-track_align]\
     [-pin_access]\
+    [-marker_rule {layer space min_width [covered|open]}]\
 }
 
 proc improve_placement { args } {
   sta::parse_key_args "improve_placement" args \
-    keys {-random_seed -max_displacement -global_swap_args -enable_extra_dpl} \
+    keys {-random_seed -max_displacement -global_swap_args -enable_extra_dpl -marker_rule} \
     flags {-disallow_one_site_gaps -track_align -pin_access}
 
   if { [ord::get_db_block] == "NULL" } {
@@ -266,6 +275,9 @@ proc improve_placement { args } {
   }
   if { [info exists flags(-pin_access)] } {
     dpl::set_pin_access_cmd 1
+  }
+  if { [info exists keys(-marker_rule)] } {
+    dpl::set_marker_rule $keys(-marker_rule)
   }
 
   if { [info exists flags(-disallow_one_site_gaps)] } {
@@ -501,5 +513,30 @@ proc format_grid { x w } {
 
 proc get_row_site { } {
   return [[lindex [[ord::get_db_block] getRows] 0] getSite]
+}
+}
+
+namespace eval dpl {
+# -marker_rule {layer space min_width [covered|open]}: space and min_width in
+# microns; empty sites count as covered unless the fourth word is open.  An
+# empty list clears the rule.
+proc set_marker_rule { rule } {
+  if { [llength $rule] == 0 } {
+    set_marker_rule_cmd "" 0 0 1
+    return
+  }
+  if { [llength $rule] < 3 || [llength $rule] > 4 } {
+    utl::error DPL 1322 "-marker_rule takes {layer space min_width \[covered|open\]}."
+  }
+  lassign $rule layer space min_width mode
+  if { $mode == "" } {
+    set mode covered
+  }
+  if { $mode != "covered" && $mode != "open" } {
+    utl::error DPL 1323 "-marker_rule: empty sites must be covered or open, not $mode."
+  }
+  sta::check_positive_float "-marker_rule space" $space
+  sta::check_positive_float "-marker_rule min_width" $min_width
+  set_marker_rule_cmd $layer $space $min_width [expr { $mode == "covered" }]
 }
 }

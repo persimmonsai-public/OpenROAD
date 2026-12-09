@@ -1,0 +1,94 @@
+# Invented technology for the marker run rule tests (-marker_rule). MK is a
+# masterslice layer that some cells cover completely (MKA2, MKA4), half
+# (MKHALF4: the left half in the north orientation) or not at all (UNA2,
+# UNA4, the tap TAP3). The tests use -marker_rule {MK 0.25 0.25}: a run of
+# two sites (0.2) between runs of the other kind is too narrow.
+VERSION 5.8 ;
+BUSBITCHARS "[]" ;
+DIVIDERCHAR "/" ;
+
+UNITS
+  DATABASE MICRONS 1000 ;
+END UNITS
+
+MANUFACTURINGGRID 0.001 ;
+
+SITE mkcore
+  CLASS CORE ;
+  SYMMETRY Y ;
+  SIZE 0.100 BY 1.000 ;
+END mkcore
+
+LAYER MK
+  TYPE MASTERSLICE ;
+END MK
+
+LAYER M1
+  TYPE ROUTING ;
+  DIRECTION HORIZONTAL ;
+  PITCH 0.100 ;
+  WIDTH 0.040 ;
+  SPACING 0.030 ;
+END M1
+
+MACRO MKA2
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.200 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE mkcore ;
+  OBS
+    LAYER MK ;
+      RECT 0.000 0.000 0.200 1.000 ;
+  END
+END MKA2
+
+MACRO MKA4
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.400 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE mkcore ;
+  OBS
+    LAYER MK ;
+      RECT 0.000 0.000 0.400 1.000 ;
+  END
+END MKA4
+
+MACRO MKHALF4
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.400 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE mkcore ;
+  OBS
+    LAYER MK ;
+      RECT 0.000 0.000 0.200 1.000 ;
+  END
+END MKHALF4
+
+MACRO UNA2
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.200 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE mkcore ;
+END UNA2
+
+MACRO UNA4
+  CLASS CORE ;
+  ORIGIN 0 0 ;
+  SIZE 0.400 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE mkcore ;
+END UNA4
+
+MACRO TAP3
+  CLASS CORE WELLTAP ;
+  ORIGIN 0 0 ;
+  SIZE 0.300 BY 1.000 ;
+  SYMMETRY X Y ;
+  SITE mkcore ;
+END TAP3
+
+END LIBRARY

@@ -5,6 +5,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "dpl/Opendp.h"
@@ -106,6 +107,31 @@ class PlacementDRC
                       GridX x,
                       GridY y,
                       const odb::dbOrientType& orient) const;
+  // Marker-layer run rule (opt-in, detailed_placement / check_placement
+  // -marker_rule {layer space min_width [covered|open]} or DPL_MARKER_RULE).
+  // Along each row a cell covers the x extent of its master's obstruction
+  // rectangles on the marker layer (a masterslice layer); empty sites count
+  // as covered ("covered", for filler cells that carry the layer) or not
+  // ("open"). A maximal uncovered run narrower than `space` with covered
+  // runs on both sides, and a maximal covered run narrower than `min_width`
+  // with uncovered runs on both sides, are violations. Runs that reach a row
+  // end, a site-less stretch or a block are exempt. space and min_width are
+  // in DBU. initMarkerRule() must be called after the grid is built.
+  void initMarkerRule(odb::dbBlock* block,
+                      const std::string& layer,
+                      int space,
+                      int min_width,
+                      bool empty_covered);
+  void clearMarkerRule();
+  bool hasMarkerRule() const { return marker_rule_ != nullptr; }
+  bool checkMarkerRule(const Node* cell) const;
+  bool checkMarkerRule(const Node* cell,
+                       GridX x,
+                       GridY y,
+                       const odb::dbOrientType& orient) const;
+  // Violating runs of the whole placement: {narrow uncovered, narrow covered}.
+  std::pair<int, int> countMarkerRuns() const;
+
   // Check shared padding spacing conflicts
   bool checkPadding(const Node* cell) const;
   bool checkPadding(const Node* cell, GridX x, GridY y) const;
@@ -136,6 +162,7 @@ class PlacementDRC
  private:
   class FixedSupplyVias;
   class PinRules;
+  class MarkerRule;
 
   // Member variables
   utl::Logger* logger_{nullptr};
@@ -148,7 +175,9 @@ class PlacementDRC
   bool disallow_one_site_gap_{false};
   std::unique_ptr<FixedSupplyVias> fixed_supply_vias_;
   std::unique_ptr<PinRules> pin_rules_;
+  std::unique_ptr<MarkerRule> marker_rule_;
   std::string pin_rules_last_logged_;
+  std::string marker_rule_last_logged_;
   bool auto_mirror_{false};
 
   // Precise power-grid mode state.

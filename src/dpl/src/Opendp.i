@@ -66,6 +66,16 @@ set_pin_access_cmd(bool enable)
 }
 
 void
+set_marker_rule_cmd(const char* layer,
+                    double space,
+                    double min_width,
+                    bool empty_covered)
+{
+  dpl::Opendp *opendp = ord::OpenRoad::openRoad()->getOpendp();
+  opendp->setMarkerRule(layer, space, min_width, empty_covered);
+}
+
+void
 set_extended_recovery_cmd(bool enable)
 {
   dpl::Opendp *opendp = ord::OpenRoad::openRoad()->getOpendp();

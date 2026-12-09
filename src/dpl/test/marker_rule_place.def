@@ -1,0 +1,33 @@
+VERSION 5.8 ;
+DIVIDERCHAR "/" ;
+BUSBITCHARS "[]" ;
+DESIGN marker_rule_place ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 4000 3000 ) ;
+ROW ROW_0 mkcore 0 0 N DO 40 BY 1 STEP 100 0 ;
+ROW ROW_1 mkcore 0 1000 FS DO 40 BY 1 STEP 100 0 ;
+ROW ROW_2 mkcore 0 2000 N DO 40 BY 1 STEP 100 0 ;
+COMPONENTS 21 ;
+    - tap0 TAP3 + FIXED ( 1800 0 ) N ;
+    - tap1 TAP3 + FIXED ( 1800 1000 ) FS ;
+    - tap2 TAP3 + FIXED ( 1800 2000 ) N ;
+    - a1 MKA4 + PLACED ( 500 0 ) N ;
+    - u1 UNA2 + PLACED ( 650 0 ) N ;
+    - a2 MKA4 + PLACED ( 700 0 ) N ;
+    - u2 UNA2 + PLACED ( 950 0 ) N ;
+    - a3 MKA2 + PLACED ( 1000 0 ) N ;
+    - u3 UNA4 + PLACED ( 1150 0 ) N ;
+    - a4 MKA4 + PLACED ( 1250 0 ) N ;
+    - b1 MKA2 + PLACED ( 1500 1000 ) FS ;
+    - v1 UNA2 + PLACED ( 1600 1000 ) FS ;
+    - b2 MKA4 + PLACED ( 1700 1000 ) FS ;
+    - v2 UNA2 + PLACED ( 2150 1000 ) FS ;
+    - b3 MKA2 + PLACED ( 2200 1000 ) FS ;
+    - v3 UNA4 + PLACED ( 2250 1000 ) FS ;
+    - h1 MKHALF4 + PLACED ( 2000 2000 ) N ;
+    - w1 UNA2 + PLACED ( 2300 2000 ) N ;
+    - c1 MKA4 + PLACED ( 2350 2000 ) N ;
+    - w2 UNA2 + PLACED ( 2600 2000 ) N ;
+    - c2 MKA2 + PLACED ( 2700 2000 ) N ;
+END COMPONENTS
+END DESIGN

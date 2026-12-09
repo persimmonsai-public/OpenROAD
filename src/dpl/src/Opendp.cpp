@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -629,7 +630,78 @@ void Opendp::initGrid(const bool check_fixed_supply_vias)
     } else if (drc_engine_->hasPinRules()) {
       drc_engine_->clearPinRules();
     }
+    std::string layer;
+    double space = 0.0;
+    double min_width = 0.0;
+    bool empty_covered = true;
+    if (markerRule(layer, space, min_width, empty_covered)) {
+      const double dbu = block_->getDbUnitsPerMicron();
+      drc_engine_->initMarkerRule(
+          block_,
+          layer,
+          static_cast<int>(std::lround(space * dbu)),
+          static_cast<int>(std::lround(min_width * dbu)),
+          empty_covered);
+    } else if (drc_engine_->hasMarkerRule()) {
+      drc_engine_->clearMarkerRule();
+    }
   }
+}
+
+void Opendp::setMarkerRule(const std::string& layer,
+                           const double space,
+                           const double min_width,
+                           const bool empty_covered)
+{
+  marker_layer_ = layer;
+  marker_space_ = space;
+  marker_min_width_ = min_width;
+  marker_empty_covered_ = empty_covered;
+}
+
+bool Opendp::markerRule(std::string& layer,
+                        double& space,
+                        double& min_width,
+                        bool& empty_covered) const
+{
+  if (!marker_layer_.empty()) {
+    layer = marker_layer_;
+    space = marker_space_;
+    min_width = marker_min_width_;
+    empty_covered = marker_empty_covered_;
+    return true;
+  }
+  const char* env = std::getenv("DPL_MARKER_RULE");
+  if (env == nullptr || env[0] == '\0') {
+    return false;
+  }
+  std::istringstream in(env);
+  std::string mode = "covered";
+  if (!(in >> layer >> space >> min_width)) {
+    logger_->error(DPL,
+                   1319,
+                   "DPL_MARKER_RULE must be \"layer space min_width "
+                   "[covered|open]\", not \"{}\".",
+                   env);
+  }
+  in >> mode;
+  if (mode != "covered" && mode != "open") {
+    logger_->error(DPL,
+                   1320,
+                   "DPL_MARKER_RULE: empty sites {} is not covered or open.",
+                   mode);
+  }
+  empty_covered = mode == "covered";
+  return true;
+}
+
+bool Opendp::isMarkerRule() const
+{
+  std::string layer;
+  double space = 0.0;
+  double min_width = 0.0;
+  bool empty_covered = true;
+  return markerRule(layer, space, min_width, empty_covered);
 }
 
 bool Opendp::isPrecisePg() const
@@ -740,6 +812,18 @@ void Opendp::setInitialGridCells()
           });
 
       if (node_conflicted) {
+        conflicted.insert(node.get());
+      }
+    }
+  }
+
+  // The marker run rule depends on the neighbours, so it is judged once the
+  // cells that stay are in the grid (canBePlaced above saw an empty grid).
+  if (drc_engine_->hasMarkerRule()) {
+    for (auto& node : network_->getNodes()) {
+      if (node->getType() == Node::CELL && !node->isFixed() && node->isPlaced()
+          && !conflicted.contains(node.get())
+          && !drc_engine_->checkMarkerRule(node.get())) {
         conflicted.insert(node.get());
       }
     }

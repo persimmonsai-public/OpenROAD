@@ -169,6 +169,18 @@ class Opendp
   // column at all (for example a pin too short for the pad at that track
   // phase), whatever is above it.
   bool isPinAccessStrict() const;
+  // Opt-in marker-layer run rule (see PlacementDRC::initMarkerRule): along a
+  // row, runs of cells without obstructions on `layer` must be at least
+  // `space` wide between covered material, and runs of covered material at
+  // least `min_width` wide between uncovered cells.  space and min_width in
+  // microns; empty sites count as covered unless empty_covered is false.
+  // Sticky once set; the environment variable DPL_MARKER_RULE="layer space
+  // min_width [covered|open]" also sets it.  An empty layer clears it.
+  void setMarkerRule(const std::string& layer,
+                     double space,
+                     double min_width,
+                     bool empty_covered);
+  bool isMarkerRule() const;
   // Opt-in extra recovery steps in the negotiation legalizer (sticky once
   // enabled; the environment variable DPL_EXTENDED_RECOVERY=1 also enables
   // it).
@@ -361,7 +373,8 @@ class Opendp
                     const std::vector<Node*>& blocked_layers_failures,
                     const std::vector<Node*>& fixed_supply_via_failures,
                     const std::vector<Node*>& track_align_failures = {},
-                    const std::vector<Node*>& pin_access_failures = {});
+                    const std::vector<Node*>& pin_access_failures = {},
+                    const std::vector<Node*>& marker_rule_failures = {});
   void writeJsonReport(const std::string& filename);
 
   void rectDist(const Node* cell,
@@ -482,6 +495,15 @@ class Opendp
   bool precise_pg_ = false;
   bool track_align_ = false;
   bool pin_access_ = false;
+  std::string marker_layer_;
+  double marker_space_ = 0.0;
+  double marker_min_width_ = 0.0;
+  bool marker_empty_covered_ = true;
+  // The rule in effect (the setter's, else DPL_MARKER_RULE's); false if none.
+  bool markerRule(std::string& layer,
+                  double& space,
+                  double& min_width,
+                  bool& empty_covered) const;
   bool extended_recovery_ = false;
   bool match_sites_by_geometry_ = false;
 

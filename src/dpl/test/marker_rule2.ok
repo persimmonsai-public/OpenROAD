@@ -1,0 +1,18 @@
+[INFO ODB-0227] LEF file: marker_rule.lef, created 2 layers, 6 library cells
+[INFO ODB-0128] Design: marker_rule_check
+[INFO ODB-0131]     Created 22 components and 0 component-terminals.
+[INFO DPL-1315] Marker rule: layer MK, space 250 DBU, minimum width 250 DBU, empty sites open.
+[INFO DPL-1321] Marker rule: 3 narrow uncovered runs, 2 narrow covered runs.
+[WARNING DPL-1316] Marker run rule check failed (10).
+ r0_m1
+ r0_m2
+ r0_u
+ r1_m
+ r1_u1
+ r1_u2
+ r3_m1
+ r3_m2
+ r4_half
+ r4_m1
+[ERROR DPL-0033] detailed placement checks failed during check placement.
+DPL-0033

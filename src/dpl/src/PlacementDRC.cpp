@@ -1,6 +1,8 @@
 #include "PlacementDRC.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -1751,6 +1753,420 @@ bool PlacementDRC::checkPinAccess(const Node* cell,
 }
 
 // Constructor
+////////////////////////////////////////////////////////////////////////////////
+// Marker-layer run rule (opt-in).
+//
+// Some technologies mark one family of cells with a full-cell shape on a
+// masterslice layer and constrain the runs that the marked and unmarked cells
+// form along a row: a stretch of unmarked cells must not be narrower than the
+// layer's spacing when marked material lies on both sides, and a stretch of
+// marked material must not be narrower than the layer's minimum width when
+// unmarked cells lie on both sides.  A pairwise edge-spacing table cannot say
+// this (a narrow unmarked cell is legal next to one marked cell and illegal
+// between two), so the rule looks at the maximal runs around a cell.
+
+class PlacementDRC::MarkerRule
+{
+ public:
+  // A run state along a row.  kBound: no site, a block, or a row end (the
+  // runs next to it are exempt); kUnknown: outside the examined window.
+  enum State : uint8_t
+  {
+    kCovered = 1,
+    kUncovered = 2,
+    kBound = 3,
+    kUnknown = 4
+  };
+  struct Run
+  {
+    int x0;
+    int x1;
+    State state;
+  };
+
+  MarkerRule(Grid* grid,
+             odb::dbTechLayer* layer,
+             int space,
+             int min_width,
+             bool empty_covered)
+      : grid_(grid),
+        layer_(layer),
+        space_(space),
+        min_width_(min_width),
+        empty_covered_(empty_covered)
+  {
+  }
+
+  odb::dbTechLayer* layer() const { return layer_; }
+  int space() const { return space_; }
+  int minWidth() const { return min_width_; }
+  bool emptyCovered() const { return empty_covered_; }
+
+  // The covered x intervals (relative to the cell's left edge) of a cell of
+  // `master` in orientation `orient` whose bottom is `bottom`, within the row
+  // band [y0, y1) (absolute DBU).
+  void coveredIntervals(odb::dbMaster* master,
+                        const odb::dbOrientType& orient,
+                        int bottom,
+                        int y0,
+                        int y1,
+                        std::vector<std::pair<int, int>>& out) const;
+
+  // Runs of grid row `row` over sites [xs, xe) with the candidate `cell`
+  // placed at (cx, row band) in `orient` (cell may be null: the placement as
+  // it is).  Pixels of `cell` elsewhere count as empty.
+  void runs(GridY row,
+            GridX xs,
+            GridX xe,
+            const Node* cell,
+            GridX cx,
+            GridY cy,
+            const odb::dbOrientType& orient,
+            std::vector<Run>& out) const;
+
+  // True if the run at index i of `runs` breaks the rule.
+  bool violates(const std::vector<Run>& runs, size_t i) const;
+
+ private:
+  struct MasterShapes
+  {
+    int width = 0;
+    int height = 0;
+    std::vector<odb::Rect> rects;  // master coordinates, origin at 0,0
+  };
+  const MasterShapes& shapes(odb::dbMaster* master) const;
+
+  Grid* grid_;
+  odb::dbTechLayer* layer_;
+  int space_;
+  int min_width_;
+  bool empty_covered_;
+  mutable std::unordered_map<const odb::dbMaster*, MasterShapes> masters_;
+};
+
+const PlacementDRC::MarkerRule::MasterShapes& PlacementDRC::MarkerRule::shapes(
+    odb::dbMaster* master) const
+{
+  auto it = masters_.find(master);
+  if (it != masters_.end()) {
+    return it->second;
+  }
+  MasterShapes m;
+  m.width = master->getWidth();
+  m.height = master->getHeight();
+  const odb::Point origin = master->getOrigin();
+  for (odb::dbBox* box : master->getObstructions()) {
+    if (box->getTechLayer() != layer_) {
+      continue;
+    }
+    odb::Rect r = box->getBox();
+    r.moveDelta(origin.x(), origin.y());
+    m.rects.push_back(r);
+  }
+  return masters_.emplace(master, std::move(m)).first->second;
+}
+
+void PlacementDRC::MarkerRule::coveredIntervals(
+    odb::dbMaster* master,
+    const odb::dbOrientType& orient,
+    const int bottom,
+    const int y0,
+    const int y1,
+    std::vector<std::pair<int, int>>& out) const
+{
+  out.clear();
+  const MasterShapes& m = shapes(master);
+  const bool flip_x
+      = orient == odb::dbOrientType::MY || orient == odb::dbOrientType::R180;
+  const bool flip_y
+      = orient == odb::dbOrientType::MX || orient == odb::dbOrientType::R180;
+  for (const odb::Rect& r : m.rects) {
+    const int ry0 = flip_y ? m.height - r.yMax() : r.yMin();
+    const int ry1 = flip_y ? m.height - r.yMin() : r.yMax();
+    if (bottom + ry1 <= y0 || bottom + ry0 >= y1) {
+      continue;  // not in this row band
+    }
+    const int rx0 = flip_x ? m.width - r.xMax() : r.xMin();
+    const int rx1 = flip_x ? m.width - r.xMin() : r.xMax();
+    if (rx1 > rx0) {
+      out.emplace_back(std::max(rx0, 0), std::min(rx1, m.width));
+    }
+  }
+}
+
+void PlacementDRC::MarkerRule::runs(const GridY row,
+                                    const GridX xs,
+                                    const GridX xe,
+                                    const Node* cell,
+                                    const GridX cx,
+                                    const GridY cy,
+                                    const odb::dbOrientType& orient,
+                                    std::vector<Run>& out) const
+{
+  out.clear();
+  const int site_w = grid_->getSiteWidth().v;
+  const int band0 = grid_->gridYToDbu(row).v;
+  const int band1 = grid_->gridYToDbu(row + 1).v;
+  // Elementary segments with a priority state; overlapping segments (an
+  // illegal intermediate placement) resolve to the higher state.
+  struct Seg
+  {
+    int x0;
+    int x1;
+    State state;
+  };
+  std::vector<Seg> segs;
+  std::vector<std::pair<int, int>> cov;
+  auto add_cell = [&](odb::dbMaster* master,
+                      const odb::dbOrientType& o,
+                      const int left,
+                      const int bottom,
+                      const int width) {
+    // Disjoint covered and uncovered pieces of the cell (the priority
+    // below only arbitrates between different, overlapping cells).
+    coveredIntervals(master, o, bottom, band0, band1, cov);
+    std::sort(cov.begin(), cov.end());
+    int at = 0;
+    for (const auto& [a, b] : cov) {
+      if (b <= at) {
+        continue;
+      }
+      if (a > at) {
+        segs.push_back({left + at, left + a, kUncovered});
+      }
+      segs.push_back({left + std::max(a, at), left + b, kCovered});
+      at = b;
+    }
+    if (at < width) {
+      segs.push_back({left + at, left + width, kUncovered});
+    }
+  };
+  const bool place_candidate
+      = cell != nullptr && row >= cy && row < cy + grid_->gridHeight(cell);
+  const GridX cand_x1 = cell != nullptr ? cx + grid_->gridWidth(cell) : cx;
+  // A cell's pixels are contiguous in a row: comparing with the previous
+  // cell is enough (a repeat from an illegal overlap adds the same state).
+  const Node* last = nullptr;
+  for (GridX x = xs; x < xe; ++x) {
+    const int sx0 = x.v * site_w;
+    if (place_candidate && x >= cx && x < cand_x1) {
+      if (x == cx) {
+        odb::dbMaster* master = cell->getMaster() != nullptr
+                                    ? cell->getMaster()->getDbMaster()
+                                    : nullptr;
+        if (master == nullptr) {
+          segs.push_back({sx0,
+                          cand_x1.v * site_w,
+                          empty_covered_ ? kCovered : kUncovered});
+        } else {
+          add_cell(
+              master, orient, sx0, grid_->gridYToDbu(cy).v, cell->getWidth().v);
+        }
+      }
+      continue;
+    }
+    const Pixel* pixel = grid_->gridPixel(x, row);
+    if (pixel == nullptr || !pixel->is_valid) {
+      segs.push_back({sx0, sx0 + site_w, kBound});
+      continue;
+    }
+    const Node* other = pixel->cell;
+    if (other == nullptr || other == cell) {
+      segs.push_back(
+          {sx0, sx0 + site_w, empty_covered_ ? kCovered : kUncovered});
+      continue;
+    }
+    if (other == last) {
+      continue;
+    }
+    last = other;
+    if (!other->isStdCell() || other->getMaster() == nullptr) {
+      const int left = other->getLeft().v;
+      segs.push_back({left, left + other->getWidth().v, kBound});
+      continue;
+    }
+    add_cell(other->getMaster()->getDbMaster(),
+             other->getOrient(),
+             other->getLeft().v,
+             other->getBottom().v,
+             other->getWidth().v);
+  }
+  if (segs.empty()) {
+    return;
+  }
+  // Sweep the segment ends, keeping a count of the segments of each state
+  // that cover the current stretch; a stretch no segment covers is unknown.
+  std::vector<std::pair<int, int>> events;  // x, +state (start) / -state
+  events.reserve(segs.size() * 2);
+  for (const Seg& s : segs) {
+    if (s.x1 > s.x0) {
+      events.emplace_back(s.x0, static_cast<int>(s.state));
+      events.emplace_back(s.x1, -static_cast<int>(s.state));
+    }
+  }
+  if (events.empty()) {
+    return;
+  }
+  std::sort(events.begin(), events.end());
+  std::array<int, 5> active{};
+  out.push_back(
+      {std::numeric_limits<int>::min(), events.front().first, kUnknown});
+  size_t e = 0;
+  while (e < events.size()) {
+    const int a = events[e].first;
+    for (; e < events.size() && events[e].first == a; ++e) {
+      const int st = events[e].second;
+      active[std::abs(st)] += st > 0 ? 1 : -1;
+    }
+    if (e == events.size()) {
+      out.push_back({a, std::numeric_limits<int>::max(), kUnknown});
+      break;
+    }
+    const int b = events[e].first;
+    State state = kUnknown;
+    for (int st = kBound; st >= kCovered; --st) {
+      if (active[st] > 0) {
+        state = static_cast<State>(st);
+        break;
+      }
+    }
+    if (out.back().state == state && out.back().x1 == a) {
+      out.back().x1 = b;
+    } else {
+      out.push_back({a, b, state});
+    }
+  }
+}
+
+bool PlacementDRC::MarkerRule::violates(const std::vector<Run>& runs,
+                                        const size_t i) const
+{
+  if (i == 0 || i + 1 >= runs.size()) {
+    return false;
+  }
+  const Run& r = runs[i];
+  const State left = runs[i - 1].state;
+  const State right = runs[i + 1].state;
+  const int width = r.x1 - r.x0;
+  if (r.state == kUncovered) {
+    return width > 0 && width < space_ && left == kCovered && right == kCovered;
+  }
+  if (r.state == kCovered) {
+    return width > 0 && width < min_width_ && left == kUncovered
+           && right == kUncovered;
+  }
+  return false;
+}
+
+void PlacementDRC::initMarkerRule(odb::dbBlock* block,
+                                  const std::string& layer_name,
+                                  const int space,
+                                  const int min_width,
+                                  const bool empty_covered)
+{
+  odb::dbTechLayer* layer
+      = block->getDb()->getTech()->findLayer(layer_name.c_str());
+  if (layer == nullptr) {
+    logger_->error(DPL,
+                   1317,
+                   "Marker rule: layer {} is not in the technology.",
+                   layer_name);
+  }
+  if (space < 0 || min_width < 0) {
+    logger_->error(DPL, 1318, "Marker rule: negative space or minimum width.");
+  }
+  marker_rule_ = std::make_unique<MarkerRule>(
+      grid_, layer, space, min_width, empty_covered);
+  const std::string key = fmt::format("{} {} {} {}",
+                                      layer_name,
+                                      space,
+                                      min_width,
+                                      empty_covered ? "covered" : "open");
+  if (key != marker_rule_last_logged_) {
+    marker_rule_last_logged_ = key;
+    logger_->info(DPL,
+                  1315,
+                  "Marker rule: layer {}, space {} DBU, minimum width {} DBU, "
+                  "empty sites {}.",
+                  layer_name,
+                  space,
+                  min_width,
+                  empty_covered ? "covered" : "open");
+  }
+}
+
+void PlacementDRC::clearMarkerRule()
+{
+  marker_rule_.reset();
+}
+
+bool PlacementDRC::checkMarkerRule(const Node* cell) const
+{
+  return checkMarkerRule(
+      cell, grid_->gridX(cell), grid_->gridRoundY(cell), cell->getOrient());
+}
+
+bool PlacementDRC::checkMarkerRule(const Node* cell,
+                                   const GridX x,
+                                   const GridY y,
+                                   const odb::dbOrientType& orient) const
+{
+  if (marker_rule_ == nullptr || cell == nullptr || !cell->isStdCell()) {
+    return true;
+  }
+  const int site_w = grid_->getSiteWidth().v;
+  if (site_w <= 0) {
+    return true;
+  }
+  // Every run that overlaps or touches the cell can change when the cell is
+  // placed; a run reaching the window edge is at least `margin` sites wide.
+  const int rule = std::max(marker_rule_->space(), marker_rule_->minWidth());
+  const GridX margin{rule / site_w + 2};
+  const GridX x1 = x + grid_->gridWidth(cell);
+  const int c0 = x.v * site_w;
+  const int c1 = x1.v * site_w;
+  std::vector<MarkerRule::Run> runs;
+  const GridY y_end = y + grid_->gridHeight(cell);
+  for (GridY row = y; row < y_end; ++row) {
+    marker_rule_->runs(row, x - margin, x1 + margin, cell, x, y, orient, runs);
+    for (size_t i = 1; i + 1 < runs.size(); ++i) {
+      if (runs[i].x1 < c0 || runs[i].x0 > c1) {
+        continue;  // neither overlaps nor touches the cell
+      }
+      if (marker_rule_->violates(runs, i)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+std::pair<int, int> PlacementDRC::countMarkerRuns() const
+{
+  std::pair<int, int> count{0, 0};
+  if (marker_rule_ == nullptr) {
+    return count;
+  }
+  std::vector<MarkerRule::Run> runs;
+  for (GridY row{0}; row < grid_->getRowCount(); ++row) {
+    marker_rule_->runs(row,
+                       GridX{0},
+                       grid_->getRowSiteCount(),
+                       nullptr,
+                       GridX{0},
+                       GridY{0},
+                       odb::dbOrientType::R0,
+                       runs);
+    for (size_t i = 1; i + 1 < runs.size(); ++i) {
+      if (marker_rule_->violates(runs, i)) {
+        ++(runs[i].state == MarkerRule::kUncovered ? count.first
+                                                   : count.second);
+      }
+    }
+  }
+  return count;
+}
+
 PlacementDRC::PlacementDRC(utl::Logger* logger,
                            Grid* grid,
                            odb::dbTech* tech,
@@ -2256,7 +2672,8 @@ bool PlacementDRC::checkDRC(const Node* cell,
            && checkPadding(cell, x, y) && checkEdgeSpacing(cell, x, y, orient)
            && checkFixedSupplyVias(cell, x, y, orient)
            && checkTrackAlign(cell, x, y, orient)
-           && checkPinAccess(cell, x, y, orient);
+           && checkPinAccess(cell, x, y, orient)
+           && checkMarkerRule(cell, x, y, orient);
   }
 
   // Debug path: evaluate every check so the report shows each one.
@@ -2267,9 +2684,10 @@ bool PlacementDRC::checkDRC(const Node* cell,
   const bool gap_ok = checkOneSiteGap(cell, x, y);
   const bool pin_rules_ok = checkTrackAlign(cell, x, y, orient)
                             && checkPinAccess(cell, x, y, orient);
+  const bool marker_ok = checkMarkerRule(cell, x, y, orient);
 
   const bool all_ok = edge_ok && padding_ok && blocked_ok && supply_vias_ok
-                      && gap_ok && pin_rules_ok;
+                      && gap_ok && pin_rules_ok && marker_ok;
 
   if (!all_ok) {
     const std::string cell_name = cell->name();
@@ -2330,6 +2748,9 @@ int PlacementDRC::countDRCViolations(const Node* cell,
     if (!checkPinAccess(cell, x, y, orient)) {
       ++count;
     }
+  }
+  if (!checkMarkerRule(cell, x, y, orient)) {
+    ++count;
   }
   return count;
 }

@@ -114,6 +114,12 @@ COMPULSORY_TESTS = [
     "pin_rules6",
     "pin_rules7",
     "pin_rules8",
+    "marker_rule1",
+    "marker_rule2",
+    "marker_rule3",
+    "marker_rule4",
+    "marker_rule5",
+    "marker_rule6",
     "recovery_rows1",
     "recovery_rows2",
     "recovery_sites1",
@@ -217,6 +223,30 @@ filegroup(
             "pin_rules8": [
                 "pin_rules.lef",
                 "pin_rules_place.def",
+            ],
+            "marker_rule1": [
+                "marker_rule.lef",
+                "marker_rule_check.def",
+            ],
+            "marker_rule2": [
+                "marker_rule.lef",
+                "marker_rule_check.def",
+            ],
+            "marker_rule3": [
+                "marker_rule.lef",
+                "marker_rule_place.def",
+            ],
+            "marker_rule4": [
+                "marker_rule.lef",
+                "marker_rule_place.def",
+            ],
+            "marker_rule5": [
+                "marker_rule.lef",
+                "marker_rule_place.def",
+            ],
+            "marker_rule6": [
+                "marker_rule.lef",
+                "marker_rule_check.def",
             ],
             "recovery_rows1": [
                 "precise_pg.lef",
