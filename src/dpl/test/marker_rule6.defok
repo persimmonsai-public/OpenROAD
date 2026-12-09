@@ -1,0 +1,38 @@
+VERSION 5.8 ;
+DIVIDERCHAR "/" ;
+BUSBITCHARS "[]" ;
+DESIGN marker_rule_check ;
+UNITS DISTANCE MICRONS 1000 ;
+DIEAREA ( 0 0 ) ( 6000 5000 ) ;
+ROW ROW_0 mkcore 0 0 N DO 60 BY 1 STEP 100 0 ;
+ROW ROW_1 mkcore 0 1000 FS DO 60 BY 1 STEP 100 0 ;
+ROW ROW_2 mkcore 0 2000 N DO 60 BY 1 STEP 100 0 ;
+ROW ROW_3 mkcore 0 3000 FS DO 60 BY 1 STEP 100 0 ;
+ROW ROW_4 mkcore 0 4000 N DO 60 BY 1 STEP 100 0 ;
+COMPONENTS 22 ;
+    - r0_edge UNA2 + PLACED ( 0 0 ) N ;
+    - r0_m1 MKA4 + PLACED ( 200 0 ) N ;
+    - r0_m2 MKA4 + PLACED ( 800 0 ) N ;
+    - r0_m3 MKA4 + PLACED ( 2000 0 ) N ;
+    - r0_m4 MKA4 + PLACED ( 2800 0 ) N ;
+    - r0_u UNA2 + PLACED ( 1400 2000 ) N ;
+    - r0_wide UNA4 + PLACED ( 2400 0 ) N ;
+    - r1_m MKA2 + PLACED ( 1400 1000 ) FS ;
+    - r1_u1 UNA4 + PLACED ( 300 1000 ) FS ;
+    - r1_u2 UNA4 + PLACED ( 1000 1000 ) FS ;
+    - r1_u3 UNA4 + PLACED ( 2000 1000 ) FS ;
+    - r1_u4 UNA4 + PLACED ( 2800 1000 ) FS ;
+    - r1_wide MKA4 + PLACED ( 2400 1000 ) FS ;
+    - r2_u1 UNA4 + PLACED ( 300 2000 ) N ;
+    - r2_u2 UNA4 + PLACED ( 1000 2000 ) N ;
+    - r3_m1 MKA4 + PLACED ( 400 3000 ) FS ;
+    - r3_m2 MKA4 + PLACED ( 1000 3000 ) FS ;
+    - r4_half MKHALF4 + PLACED ( 1600 1000 ) FS ;
+    - r4_half_fn MKHALF4 + PLACED ( 1600 4000 ) N ;
+    - r4_m1 MKA4 + PLACED ( 800 4000 ) N ;
+    - r4_m2 MKA4 + PLACED ( 2800 4000 ) N ;
+    - r4_u UNA4 + PLACED ( 2000 4000 ) N ;
+END COMPONENTS
+NETS 0 ;
+END NETS
+END DESIGN

@@ -1,0 +1,34 @@
+[INFO ODB-0227] LEF file: marker_rule.lef, created 2 layers, 6 library cells
+[INFO ODB-0128] Design: marker_rule_check
+[INFO ODB-0131]     Created 22 components and 0 component-terminals.
+[INFO DPL-0006] Core area: 30.00 um^2
+[INFO DPL-0007] Movable instances area: 8.20 um^2
+[INFO DPL-0008] Fixed instances area within core: 0.00 um^2
+[INFO DPL-0009] Utilization: 27.3%
+[INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+[INFO DPL-1101] Legalizing using diamond search.
+[INFO DPL-1315] Marker rule: layer MK, space 250 DBU, minimum width 250 DBU, empty sites covered.
+setInitialGridCells()
+Movements Summary
+---------------------------------------
+Total cells:                       8
+Diamond Move Success:              8 (100.00%)
+Diamond Move Failure:              0
+Rip-up and replace Success:        0 (  0.00% of diamond failures)
+Rip-up and replace Failure:        0
+Total Placement Failures:          0
+---------------------------------------
+Detailed Placement Analysis
+---------------------------------
+legalizer            diamond search
+total moves                   6
+total displacement          8.6 u
+average displacement        0.4 u
+max displacement            4.2 u
+original HPWL               0.0 u
+legalized HPWL              0.0 u
+delta HPWL                    0 %
+
+[INFO DPL-1315] Marker rule: layer MK, space 250 DBU, minimum width 250 DBU, empty sites covered.
+[INFO DPL-1321] Marker rule: 0 narrow uncovered runs, 0 narrow covered runs.
+No differences found.
